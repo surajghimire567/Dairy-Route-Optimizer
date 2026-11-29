@@ -37,16 +37,21 @@ class BruteForceSolver(RouteSolver):
         best_cost = float("inf")
         best_perm: Tuple[int, ...] = ()
 
-        # itertools.permutations yields tuples in lexicographical order,
-        # so strict `<` deterministically breaks ties in favor of the lexicographically smallest route.
         for perm in permutations(range(1, n_nodes)):
+            # Start from depot 0 -> first stop
             total = distance_matrix[0][perm[0]]
+            
+            # Legs between cafe stops
             for idx in range(len(perm) - 1):
                 total += distance_matrix[perm[idx]][perm[idx + 1]]
+            
+            # ADD THIS: Return leg from last stop back to depot 0
+            total += distance_matrix[perm[-1]][0]
 
             if total < best_cost:
                 best_cost = total
                 best_perm = perm
 
-        order = [0, *best_perm]
+        # Return full round trip order ending at depot 0
+        order = [0, *best_perm, 0]
         return order, float(best_cost)

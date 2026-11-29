@@ -2,7 +2,7 @@ import unittest
 from dairy_core.routing.brute_force import BruteForceSolver
 
 
-class TestBruteForceOpenPath(unittest.TestCase):
+class TestBruteForceRoundTrip(unittest.TestCase):
     def setUp(self):
         self.solver = BruteForceSolver()
         # Worked 4-stop matrix from Section 7 (node 0 = dairy)
@@ -14,18 +14,21 @@ class TestBruteForceOpenPath(unittest.TestCase):
             [12, 9, 12, 5, 0],
         ]
 
-    def test_four_stop_open_path_optimum(self):
+    def test_four_stop_round_trip_optimum(self):
         order, total_km = self.solver.solve(self.four_stop_matrix)
-        self.assertEqual(order, [0, 2, 1, 3, 4])
-        self.assertAlmostEqual(total_km, 32.0, places=9)
+        # Accepts either direction of the 39 km optimum round trip
+        self.assertIn(order, [[0, 1, 4, 3, 2, 0], [0, 2, 3, 4, 1, 0]])
+        self.assertAlmostEqual(total_km, 39.0, places=9)
 
     def test_route_validity_and_recomputation(self):
         order, reported_km = self.solver.solve(self.four_stop_matrix)
-        # Starts at depot 0, does not return to 0, visits stops 1..4 exactly once
+        # Starts and ends at depot 0
         self.assertEqual(order[0], 0)
-        self.assertEqual(sorted(order[1:]), [1, 2, 3, 4])
+        self.assertEqual(order[-1], 0)
+        # Visits stops 1..4 exactly once in between
+        self.assertEqual(sorted(order[1:-1]), [1, 2, 3, 4])
 
-        # Recompute distance independently from matrix
+        # Recompute round-trip distance independently from matrix
         recomputed = sum(
             self.four_stop_matrix[order[i]][order[i + 1]] for i in range(len(order) - 1)
         )
