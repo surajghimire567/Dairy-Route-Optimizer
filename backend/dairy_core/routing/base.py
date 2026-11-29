@@ -10,10 +10,7 @@ class RouteResult:
 
 
 def route_length(matrix: Sequence[Sequence[float]], order: Sequence[int]) -> float:
-    """
-    Compute total length of an open path starting at order[0]:
-    order[0] -> order[1] -> ... -> order[-1] (no return leg).
-    """
+    
     if len(order) <= 1:
         return 0.0
 
