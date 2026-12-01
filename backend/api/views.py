@@ -1,6 +1,5 @@
 import math
 
-from django.db import transaction
 from django.utils.dateparse import parse_date
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -8,12 +7,13 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dairy_core.data.loader import build_stop_quantities, build_stops_by_day, read_rows
+from dairy_core.data.loader import read_rows
 from dairy_core.routing.distance import build_distance_matrix
 from dairy_core.routing.held_karp import HeldKarpSolver
 from dairy_core.routing.nearest_2opt import TwoOptSolver
 from dairy_core.routing.nearest_neighbour import NearestNeighbourSolver
 from .models import Cafe, RoutePlan, Stop
+from .services import import_delivery_rows
 
 
 class ImportView(APIView):
@@ -29,39 +29,20 @@ class ImportView(APIView):
 
         try:
             rows = read_rows(workbook)
-            stops_by_day = build_stops_by_day(rows)
-            quantities_by_stop = build_stop_quantities(rows)
         except Exception as exc:
             return Response(
                 {"error": f"Invalid workbook: {exc}"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not stops_by_day:
+        try:
+            totals = import_delivery_rows(rows)
+        except ValueError as exc:
             return Response(
-                {"error": "No valid delivery rows found in workbook."},
+                {"error": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        with transaction.atomic():
-            cafe_map = {}
-            for cafe_names in stops_by_day.values():
-                for name in cafe_names:
-                    if name not in cafe_map:
-                        cafe_obj, _ = Cafe.objects.get_or_create(name=name)
-                        cafe_map[name] = cafe_obj
-
-            stops_to_create = [
-                Stop(cafe=cafe_map[name], date=day, kg=quantities_by_stop[(day, name)])
-                for day, cafe_names in stops_by_day.items()
-                for name in cafe_names
-            ]
-            Stop.objects.bulk_create(stops_to_create, ignore_conflicts=True)
-
-        return Response(
-            {"cafes": Cafe.objects.count(), "stops": Stop.objects.count()},
-            status=status.HTTP_200_OK,
-        )
+        return Response(totals, status=status.HTTP_200_OK)
 
 
 @api_view(["GET"])
@@ -150,7 +131,7 @@ def plan_route(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    depot_coords = (27.7172, 85.3240)
+    depot_coords = (27.776658239222513, 85.27811729837995)
     points = [depot_coords] + [(cafe.lat, cafe.lng) for cafe in cafes]
     matrix = build_distance_matrix(points)
 

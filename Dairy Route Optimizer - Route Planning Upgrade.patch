@@ -1,0 +1,1661 @@
+diff --git a/README.md b/README.md
+index 21a850c..e54bc59 100644
+--- a/README.md
++++ b/README.md
+@@ -2,8 +2,9 @@
+ 
+ Django REST API and React route planner for dairy deliveries. The delivery
+ workbook stays on the backend at `backend/data/cafe_data.xlsx`; the React app
+-gets delivery dates and route results through the API. There is no workbook
+-upload screen in the frontend.
++gets delivery dates, cafe choices, and route results through the API. The
++frontend has separate future-planning and past-replay modes; it does not upload
++the workbook.
+ 
+ ## Requirements
+ 
+@@ -35,10 +36,14 @@ python -m venv .venv
+ pip install -r requirements.txt
+ ```
+ 
+-If the Supabase database is already migrated, you do not need to migrate again.
+-If `python manage.py migrate --plan` lists every migration, stop and check that
+-the active database name and host are the intended Supabase database before
+-running any migration.
++This release adds a route-plan schema migration for saved actual and planned
++sequences. First confirm `python manage.py migrate --plan` points at the
++intended Supabase database. If it lists every migration, stop and fix the
++connection. If it lists only the new API migration, run:
++
++```bash
++python manage.py migrate
++```
+ 
+ Import the backend workbook into the configured database:
+ 
+@@ -72,6 +77,12 @@ Open the Vite address shown in the terminal, usually
+ `frontend/.env.local` and set `VITE_API_BASE_URL` to the API's base URL,
+ including `/api`.
+ 
++For future planning, select active cafes, arrange your own sequence, compare
++it with the algorithms, and save the selected route as the plan. For past
++replay, the app includes every cafe with a stop on that date, even if it is now
++dormant. Enter the actual stop order and save it to compare that route with
++the algorithm results.
++
+ For a deployed frontend, set `VITE_API_BASE_URL` to the public HTTPS API URL,
+ and set the backend's `CORS_ALLOWED_ORIGINS` to the exact frontend origin.
+ When `DEBUG=true`, CORS is open for local development by default; turn `DEBUG`
+@@ -86,8 +97,10 @@ coordinates instead of guessing them.
+ 
+ ## API
+ 
+-- `GET /api/dates/` — dates with active delivery stops
++- `GET /api/dates/` — dates with delivery history, including dormant cafes
++- `GET /api/cafes/` — cafe IDs, locations, and active status
+ - `POST /api/routes/plan/` — JSON body such as `{"date":"2026-01-01"}`
++- `POST /api/routes/save/` — save a selected planned or actual stop order
+ - `/admin/` — manage cafes and their coordinates
+ 
+ The distance matrix uses GPS straight-line distance adjusted by a road factor;
+diff --git a/backend/api/admin.py b/backend/api/admin.py
+index 3f7c9c0..b02d9f1 100644
+--- a/backend/api/admin.py
++++ b/backend/api/admin.py
+@@ -16,4 +16,5 @@ class StopAdmin(admin.ModelAdmin):
+ 
+ @admin.register(RoutePlan)
+ class RoutePlanAdmin(admin.ModelAdmin):
+-    list_display = ("date", "solver", "km", "fuel_cost", "created_time")
++    list_display = ("date", "route_type", "solver", "km", "fuel_cost", "created_time")
++    list_filter = ("route_type", "solver")
+diff --git a/backend/api/migrations/0004_routeplan_modes_and_cafe_order.py b/backend/api/migrations/0004_routeplan_modes_and_cafe_order.py
+new file mode 100644
+index 0000000..26bc469
+--- /dev/null
++++ b/backend/api/migrations/0004_routeplan_modes_and_cafe_order.py
+@@ -0,0 +1,36 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("api", "0003_align_route_models"),
++    ]
++
++    operations = [
++        migrations.AlterField(
++            model_name="routeplan",
++            name="date",
++            field=models.DateField(),
++        ),
++        migrations.AddField(
++            model_name="routeplan",
++            name="route_type",
++            field=models.CharField(
++                choices=[("planned", "Planned"), ("actual", "Actual")],
++                default="planned",
++                max_length=10,
++            ),
++        ),
++        migrations.AddField(
++            model_name="routeplan",
++            name="cafe_order",
++            field=models.JSONField(default=list),
++        ),
++        migrations.AddConstraint(
++            model_name="routeplan",
++            constraint=models.UniqueConstraint(
++                fields=("date", "route_type"),
++                name="unique_route_plan_type_per_day",
++            ),
++        ),
++    ]
+\ No newline at end of file
+diff --git a/backend/api/models.py b/backend/api/models.py
+index 27b916b..c9d47cd 100644
+--- a/backend/api/models.py
++++ b/backend/api/models.py
+@@ -28,12 +28,27 @@ class Stop(models.Model):
+ 
+ 
+ class RoutePlan(models.Model):
+-    date = models.DateField(unique=True)
++    ROUTE_TYPES = [
++        ("planned", "Planned"),
++        ("actual", "Actual"),
++    ]
++
++    date = models.DateField()
++    route_type = models.CharField(max_length=10, choices=ROUTE_TYPES, default="planned")
+     solver = models.CharField(max_length=50)
+     stop_order = models.JSONField()
++    cafe_order = models.JSONField(default=list)
+     km = models.FloatField()
+     fuel_cost = models.FloatField()
+     created_time = models.DateTimeField(auto_now_add=True)
+ 
++    class Meta:
++        constraints = [
++            models.UniqueConstraint(
++                fields=["date", "route_type"],
++                name="unique_route_plan_type_per_day",
++            ),
++        ]
++
+     def __str__(self):
+-        return f"RoutePlan {self.date} - {self.km} km"
++        return f"{self.get_route_type_display()} {self.date} - {self.km} km"
+diff --git a/backend/api/urls.py b/backend/api/urls.py
+index 19c5dd3..28531fd 100644
+--- a/backend/api/urls.py
++++ b/backend/api/urls.py
+@@ -1,8 +1,10 @@
+ from django.urls import path
+-from .views import ImportView, list_dates, plan_route
++from .views import ImportView, list_cafes, list_dates, plan_route, save_route
+ 
+ urlpatterns = [
+     path("import/", ImportView.as_view(), name="import-workbook"),
+     path("routes/plan/", plan_route, name="plan-route"),
++    path("routes/save/", save_route, name="save-route"),
+     path("dates/", list_dates, name="list-dates"),
++    path("cafes/", list_cafes, name="list-cafes"),
+ ]
+diff --git a/backend/api/views.py b/backend/api/views.py
+index 7d2ce27..e5da58c 100644
+--- a/backend/api/views.py
++++ b/backend/api/views.py
+@@ -8,6 +8,7 @@ from rest_framework.response import Response
+ from rest_framework.views import APIView
+ 
+ from dairy_core.data.loader import read_rows
++from dairy_core.routing.base import route_length
+ from dairy_core.routing.distance import build_distance_matrix
+ from dairy_core.routing.held_karp import HeldKarpSolver
+ from dairy_core.routing.nearest_2opt import TwoOptSolver
+@@ -47,21 +48,76 @@ class ImportView(APIView):
+ 
+ @api_view(["GET"])
+ def list_dates(request):
+-    """Return distinct delivery dates that have active cafes."""
++    """Return all dates with delivery history, including dormant cafes."""
+     dates = (
+-        Stop.objects.filter(cafe__is_active=True)
+-        .values_list("date", flat=True)
++        Stop.objects.values_list("date", flat=True)
+         .distinct()
+         .order_by("-date")
+     )
+     return Response({"dates": list(dates)}, status=status.HTTP_200_OK)
+ 
+ 
++@api_view(["GET"])
++def list_cafes(request):
++    """List cafes and their current active status for future route selection."""
++    cafes = Cafe.objects.order_by("name")
++    return Response(
++        {
++            "cafes": [
++                {
++                    "id": cafe.id,
++                    "name": cafe.name,
++                    "is_active": cafe.is_active,
++                    "lat": cafe.lat,
++                    "lng": cafe.lng,
++                }
++                for cafe in cafes
++            ]
++        },
++        status=status.HTTP_200_OK,
++    )
++
++
++def _parse_cafe_ids(value, field_name="cafe_ids"):
++    if not isinstance(value, list) or not value:
++        raise ValueError(f"'{field_name}' must be a non-empty list of cafe IDs.")
++    try:
++        ids = [int(cafe_id) for cafe_id in value]
++    except (TypeError, ValueError):
++        raise ValueError(f"'{field_name}' must contain valid cafe IDs.") from None
++    if len(ids) != len(set(ids)):
++        raise ValueError(f"'{field_name}' cannot contain duplicate cafe IDs.")
++    return ids
++
++
++def _validate_coordinates(cafes):
++    invalid = [
++        cafe.name
++        for cafe in cafes
++        if cafe.lat is None
++        or cafe.lng is None
++        or not -90 <= cafe.lat <= 90
++        or not -180 <= cafe.lng <= 180
++    ]
++    if invalid:
++        return f"Cafes with missing or invalid GPS coordinates: {', '.join(invalid)}"
++    return None
++
++
++def _fuel_cost(distance, km_per_litre, fuel_price):
++    return round((distance / km_per_litre) * fuel_price, 2)
++
++
+ @api_view(["POST"])
+ def plan_route(request):
+-    """Plan and compare routes for a date or a list of cafe IDs."""
++    """Compare algorithms for a historical day or a manually selected plan."""
+     date_value = request.data.get("date")
+-    cafe_ids = request.data.get("cafe_ids")
++    mode = request.data.get("mode", "replay")
++    if mode not in {"replay", "planning"}:
++        return Response(
++            {"error": "'mode' must be 'replay' or 'planning'."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
+ 
+     try:
+         km_per_litre = float(request.data.get("km_per_litre", 10.0))
+@@ -83,51 +139,50 @@ def plan_route(request):
+             status=status.HTTP_400_BAD_REQUEST,
+         )
+ 
+-    if date_value:
+-        parsed_date = parse_date(str(date_value))
+-        if parsed_date is None:
+-            return Response(
+-                {"error": "'date' must use the YYYY-MM-DD format."},
+-                status=status.HTTP_400_BAD_REQUEST,
+-            )
++    parsed_date = parse_date(str(date_value)) if date_value else None
++    if parsed_date is None:
++        return Response(
++            {"error": "'date' must use the YYYY-MM-DD format."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++
++    if mode == "replay":
+         stops = (
+-            Stop.objects.filter(date=parsed_date, cafe__is_active=True)
++            Stop.objects.filter(date=parsed_date)
+             .select_related("cafe")
+             .order_by("cafe_id")
+         )
+         cafes = [stop.cafe for stop in stops]
+-    elif cafe_ids:
+-        if not isinstance(cafe_ids, list):
++    else:
++        try:
++            cafe_ids = _parse_cafe_ids(request.data.get("cafe_ids"))
++        except ValueError as exc:
+             return Response(
+-                {"error": "'cafe_ids' must be a list of cafe IDs."},
++                {"error": str(exc)},
+                 status=status.HTTP_400_BAD_REQUEST,
+             )
+-        cafes = list(
+-            Cafe.objects.filter(id__in=cafe_ids, is_active=True).order_by("id")
+-        )
+-    else:
+-        return Response(
+-            {"error": "Either 'date' or 'cafe_ids' must be provided."},
+-            status=status.HTTP_400_BAD_REQUEST,
+-        )
++        cafe_map = {
++            cafe.id: cafe
++            for cafe in Cafe.objects.filter(id__in=cafe_ids, is_active=True)
++        }
++        missing_ids = [cafe_id for cafe_id in cafe_ids if cafe_id not in cafe_map]
++        if missing_ids:
++            return Response(
++                {"error": f"Unknown or inactive cafe IDs: {missing_ids}."},
++                status=status.HTTP_400_BAD_REQUEST,
++            )
++        cafes = [cafe_map[cafe_id] for cafe_id in cafe_ids]
+ 
+     if not cafes:
+         return Response(
+-            {"error": "No active delivery stops found for the given input."},
++            {"error": "No delivery stops were found for this date or selection."},
+             status=status.HTTP_404_NOT_FOUND,
+         )
+ 
+-    invalid_coordinates = [
+-        cafe.name
+-        for cafe in cafes
+-        if cafe.lat is None
+-        or cafe.lng is None
+-        or not -90 <= cafe.lat <= 90
+-        or not -180 <= cafe.lng <= 180
+-    ]
+-    if invalid_coordinates:
++    coordinate_error = _validate_coordinates(cafes)
++    if coordinate_error:
+         return Response(
+-            {"error": f"Cafes with missing or invalid GPS coordinates: {', '.join(invalid_coordinates)}"},
++            {"error": coordinate_error},
+             status=status.HTTP_400_BAD_REQUEST,
+         )
+ 
+@@ -139,55 +194,237 @@ def plan_route(request):
+     opt_order, opt_km = TwoOptSolver().solve(matrix)
+     hk_order, hk_km = HeldKarpSolver().solve(matrix)
+ 
+-    def calc_fuel(distance):
+-        return round((distance / km_per_litre) * fuel_price, 2)
+-
+-    nn_fuel = calc_fuel(nn_km)
+-    opt_fuel = calc_fuel(opt_km)
+-    hk_fuel = calc_fuel(hk_km)
+-
+-    if date_value:
+-        RoutePlan.objects.update_or_create(
+-            date=parsed_date,
+-            defaults={
+-                "solver": "held_karp",
+-                "stop_order": hk_order,
+-                "km": hk_km,
+-                "fuel_cost": hk_fuel,
+-            },
++    route_type = "planned" if mode == "planning" else "actual"
++    existing_route = RoutePlan.objects.filter(
++        date=parsed_date, route_type=route_type
++    ).first()
++    current_cafe_ids = [cafe.id for cafe in cafes]
++
++    requested_manual_ids = request.data.get("manual_cafe_ids")
++    if requested_manual_ids is None:
++        if (
++            existing_route
++            and set(existing_route.cafe_order) == set(current_cafe_ids)
++            and len(existing_route.cafe_order) == len(current_cafe_ids)
++        ):
++            manual_cafe_ids = list(existing_route.cafe_order)
++        else:
++            manual_cafe_ids = list(current_cafe_ids)
++    else:
++        try:
++            manual_cafe_ids = _parse_cafe_ids(
++                requested_manual_ids, field_name="manual_cafe_ids"
++            )
++        except ValueError as exc:
++            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
++
++    if set(manual_cafe_ids) != set(current_cafe_ids) or len(manual_cafe_ids) != len(
++        current_cafe_ids
++    ):
++        return Response(
++            {"error": "The manual route must include every selected cafe exactly once."},
++            status=status.HTTP_400_BAD_REQUEST,
+         )
+ 
+     nodes = [
+-        {"id": 0, "name": "Dairy Depot", "lat": depot_coords[0], "lng": depot_coords[1]}
++        {
++            "id": 0,
++            "cafe_id": None,
++            "name": "Dairy Depot",
++            "lat": depot_coords[0],
++            "lng": depot_coords[1],
++        }
+     ] + [
+-        {"id": index + 1, "name": cafe.name, "lat": cafe.lat, "lng": cafe.lng}
++        {
++            "id": index + 1,
++            "cafe_id": cafe.id,
++            "name": cafe.name,
++            "lat": cafe.lat,
++            "lng": cafe.lng,
++            "is_active": cafe.is_active,
++        }
+         for index, cafe in enumerate(cafes)
+     ]
++    node_id_by_cafe_id = {
++        cafe.id: index + 1 for index, cafe in enumerate(cafes)
++    }
++    manual_order = [0] + [
++        node_id_by_cafe_id[cafe_id] for cafe_id in manual_cafe_ids
++    ] + [0]
++    manual_km = route_length(matrix, manual_order)
++
++    solvers = {
++        "nearest_neighbour": (nn_order, nn_km),
++        "two_opt": (opt_order, opt_km),
++        "held_karp": (hk_order, hk_km),
++    }
++    solver_results = {
++        key: {
++            "order": order,
++            "distance": distance,
++            "fuel_cost": _fuel_cost(distance, km_per_litre, fuel_price),
++        }
++        for key, (order, distance) in solvers.items()
++    }
++    saved_route = None
++    if (
++        existing_route
++        and len(existing_route.cafe_order) == len(current_cafe_ids)
++        and set(existing_route.cafe_order) == set(current_cafe_ids)
++    ):
++        saved_order = [0] + [
++            node_id_by_cafe_id[cafe_id] for cafe_id in existing_route.cafe_order
++        ] + [0]
++        saved_route = {
++            "solver": existing_route.solver,
++            "cafe_ids": existing_route.cafe_order,
++            "order": saved_order,
++            "distance": route_length(matrix, saved_order),
++            "fuel_cost": _fuel_cost(
++                route_length(matrix, saved_order), km_per_litre, fuel_price
++            ),
++        }
+ 
+     return Response(
+         {
+-            "date": parsed_date.isoformat() if date_value else None,
++            "date": parsed_date.isoformat(),
++            "mode": mode,
+             "n_stops": len(cafes),
+             "nodes": nodes,
+-            "solvers": {
+-                "nearest_neighbour": {
+-                    "order": nn_order,
+-                    "distance": nn_km,
+-                    "fuel_cost": nn_fuel,
+-                },
+-                "two_opt": {
+-                    "order": opt_order,
+-                    "distance": opt_km,
+-                    "fuel_cost": opt_fuel,
+-                },
+-                "held_karp": {
+-                    "order": hk_order,
+-                    "distance": hk_km,
+-                    "fuel_cost": hk_fuel,
+-                },
++            "solvers": solver_results,
++            "manual_route": {
++                "cafe_ids": manual_cafe_ids,
++                "order": manual_order,
++                "distance": manual_km,
++                "fuel_cost": _fuel_cost(manual_km, km_per_litre, fuel_price),
+             },
++            "saved_route": saved_route,
+             "saving_km": round(nn_km - hk_km, 2),
+-            "saving_fuel_cost": round(nn_fuel - hk_fuel, 2),
++            "saving_fuel_cost": round(
++                solver_results["nearest_neighbour"]["fuel_cost"]
++                - solver_results["held_karp"]["fuel_cost"],
++                2,
++            ),
++        },
++        status=status.HTTP_200_OK,
++    )
++
++
++@api_view(["POST"])
++def save_route(request):
++    """Save a chosen algorithm route or manually ordered route."""
++    date_value = request.data.get("date")
++    parsed_date = parse_date(str(date_value)) if date_value else None
++    route_type = request.data.get("route_type")
++    solver = request.data.get("solver")
++    if parsed_date is None:
++        return Response(
++            {"error": "'date' must use the YYYY-MM-DD format."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++    if route_type not in {"planned", "actual"}:
++        return Response(
++            {"error": "'route_type' must be 'planned' or 'actual'."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++    if solver not in {
++        "manual",
++        "held_karp",
++        "two_opt",
++        "nearest_neighbour",
++    }:
++        return Response(
++            {"error": "Choose a supported route solver."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++    try:
++        cafe_ids = _parse_cafe_ids(request.data.get("cafe_ids"))
++        km_per_litre = float(request.data.get("km_per_litre", 10.0))
++        fuel_price = float(request.data.get("fuel_price", 175.0))
++    except (TypeError, ValueError) as exc:
++        return Response(
++            {"error": str(exc) or "Fuel settings must be numbers."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++    if (
++        not math.isfinite(km_per_litre)
++        or not math.isfinite(fuel_price)
++        or km_per_litre <= 0
++        or fuel_price < 0
++    ):
++        return Response(
++            {"error": "Fuel efficiency must be positive and fuel price non-negative."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++
++    cafe_query = Cafe.objects.filter(id__in=cafe_ids)
++    if route_type == "planned":
++        cafe_query = cafe_query.filter(is_active=True)
++    cafes_by_id = {cafe.id: cafe for cafe in cafe_query}
++    if len(cafes_by_id) != len(cafe_ids):
++        return Response(
++            {"error": "A selected cafe is missing or inactive."},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++    if route_type == "actual":
++        expected_ids = set(
++            Stop.objects.filter(date=parsed_date).values_list("cafe_id", flat=True)
++        )
++        if expected_ids != set(cafe_ids):
++            return Response(
++                {"error": "An actual route must contain every cafe with a stop on that date exactly once."},
++                status=status.HTTP_400_BAD_REQUEST,
++            )
++
++    cafes = [cafes_by_id[cafe_id] for cafe_id in cafe_ids]
++    coordinate_error = _validate_coordinates(cafes)
++    if coordinate_error:
++        return Response(
++            {"error": coordinate_error},
++            status=status.HTTP_400_BAD_REQUEST,
++        )
++    depot_coords = (27.7172, 85.3240)
++    matrix = build_distance_matrix(
++        [depot_coords] + [(cafe.lat, cafe.lng) for cafe in cafes]
++    )
++
++    if solver != "manual":
++        solver_instance = {
++            "held_karp": HeldKarpSolver,
++            "two_opt": TwoOptSolver,
++            "nearest_neighbour": NearestNeighbourSolver,
++        }[solver]()
++        solver_order, _ = solver_instance.solve(matrix)
++        cafe_order = [cafes[node_id - 1].id for node_id in solver_order[1:-1]]
++    else:
++        cafe_order = cafe_ids
++
++    node_by_cafe_id = {
++        cafe.id: index + 1 for index, cafe in enumerate(cafes)
++    }
++    stop_order = [0] + [
++        node_by_cafe_id[cafe_id] for cafe_id in cafe_order
++    ] + [0]
++    distance = route_length(matrix, stop_order)
++    route_plan, _ = RoutePlan.objects.update_or_create(
++        date=parsed_date,
++        route_type=route_type,
++        defaults={
++            "solver": solver,
++            "stop_order": stop_order,
++            "cafe_order": cafe_order,
++            "km": distance,
++            "fuel_cost": _fuel_cost(distance, km_per_litre, fuel_price),
++        },
++    )
++    return Response(
++        {
++            "date": route_plan.date.isoformat(),
++            "route_type": route_plan.route_type,
++            "solver": route_plan.solver,
++            "cafe_ids": route_plan.cafe_order,
++            "distance": route_plan.km,
++            "fuel_cost": route_plan.fuel_cost,
+         },
+         status=status.HTTP_200_OK,
+     )
+diff --git a/backend/tests/test_routes.py b/backend/tests/test_routes.py
+new file mode 100644
+index 0000000..8a5dfa7
+--- /dev/null
++++ b/backend/tests/test_routes.py
+@@ -0,0 +1,116 @@
++from datetime import date
++
++from django.test import TestCase
++from rest_framework.test import APIClient
++
++from api.models import Cafe, RoutePlan, Stop
++
++
++class RouteModeApiTests(TestCase):
++    def setUp(self):
++        self.client = APIClient()
++        self.active = Cafe.objects.create(
++            name="Fire Ice",
++            lat=27.7150,
++            lng=85.3123,
++            is_active=True,
++        )
++        self.dormant = Cafe.objects.create(
++            name="Roadhouse",
++            lat=27.7215,
++            lng=85.3285,
++            is_active=False,
++        )
++        self.other_active = Cafe.objects.create(
++            name="Bricks",
++            lat=27.7180,
++            lng=85.3300,
++            is_active=True,
++        )
++        self.replay_date = date(2026, 1, 5)
++        Stop.objects.create(cafe=self.active, date=self.replay_date, kg=5)
++        Stop.objects.create(cafe=self.dormant, date=self.replay_date, kg=4)
++
++    def test_replay_includes_dormant_cafes_and_manual_order(self):
++        response = self.client.post(
++            "/api/routes/plan/",
++            {
++                "date": self.replay_date.isoformat(),
++                "mode": "replay",
++                "manual_cafe_ids": [self.dormant.id, self.active.id],
++            },
++            format="json",
++        )
++
++        self.assertEqual(response.status_code, 200, response.json())
++        data = response.json()
++        self.assertEqual(data["n_stops"], 2)
++        self.assertEqual(
++            data["manual_route"]["cafe_ids"],
++            [self.dormant.id, self.active.id],
++        )
++        self.assertEqual(data["nodes"][2]["cafe_id"], self.dormant.id)
++
++    def test_dates_include_history_for_dormant_cafes(self):
++        response = self.client.get("/api/dates/")
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.json()["dates"], [self.replay_date.isoformat()])
++
++    def test_future_plan_accepts_manual_active_cafe_selection(self):
++        response = self.client.post(
++            "/api/routes/plan/",
++            {
++                "date": "2027-01-05",
++                "mode": "planning",
++                "cafe_ids": [self.other_active.id, self.active.id],
++                "manual_cafe_ids": [self.active.id, self.other_active.id],
++            },
++            format="json",
++        )
++
++        self.assertEqual(response.status_code, 200, response.json())
++        data = response.json()
++        self.assertEqual(data["date"], "2027-01-05")
++        self.assertEqual(data["n_stops"], 2)
++        self.assertEqual(
++            data["manual_route"]["cafe_ids"],
++            [self.active.id, self.other_active.id],
++        )
++
++    def test_future_plan_rejects_dormant_cafe(self):
++        response = self.client.post(
++            "/api/routes/plan/",
++            {
++                "date": "2027-01-05",
++                "mode": "planning",
++                "cafe_ids": [self.dormant.id],
++            },
++            format="json",
++        )
++        self.assertEqual(response.status_code, 400)
++
++    def test_save_and_replay_actual_route(self):
++        response = self.client.post(
++            "/api/routes/save/",
++            {
++                "date": self.replay_date.isoformat(),
++                "route_type": "actual",
++                "solver": "manual",
++                "cafe_ids": [self.dormant.id, self.active.id],
++            },
++            format="json",
++        )
++        self.assertEqual(response.status_code, 200, response.json())
++        saved = RoutePlan.objects.get(date=self.replay_date, route_type="actual")
++        self.assertEqual(saved.cafe_order, [self.dormant.id, self.active.id])
++
++        replay = self.client.post(
++            "/api/routes/plan/",
++            {"date": self.replay_date.isoformat(), "mode": "replay"},
++            format="json",
++        )
++        self.assertEqual(replay.status_code, 200, replay.json())
++        self.assertEqual(
++            replay.json()["saved_route"]["cafe_ids"],
++            [self.dormant.id, self.active.id],
++        )
+\ No newline at end of file
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index 86a0aa4..b66e88a 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -303,6 +303,257 @@
+   text-align: center;
+ }
+ 
++.mode-tabs {
++  display: flex;
++  gap: 8px;
++}
++
++.mode-tabs button,
++.secondary-button {
++  min-height: 40px;
++  padding: 0 14px;
++  border: 1px solid #d7e2dc;
++  border-radius: 9px;
++  color: #39574b;
++  background: #fff;
++  font: inherit;
++  font-size: 12px;
++  font-weight: 700;
++  cursor: pointer;
++}
++
++.mode-tabs button.selected {
++  border-color: #167d68;
++  color: #fff;
++  background: #167d68;
++}
++
++.route-input-card {
++  align-items: stretch;
++  flex-direction: column;
++}
++
++.date-block input,
++.date-block select {
++  min-height: 42px;
++  min-width: 230px;
++  margin-top: 12px;
++  padding: 0 12px;
++  border: 1px solid #d9e2dc;
++  border-radius: 9px;
++  color: #23382f;
++  background: #fff;
++  font: inherit;
++}
++
++.cafe-picker h2,
++.sequence-editor h2 {
++  margin: 5px 0 4px;
++  color: #18352d;
++  font-size: 18px;
++}
++
++.cafe-checklist {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
++  gap: 8px;
++  margin-top: 12px;
++}
++
++.cafe-choice {
++  display: flex;
++  align-items: center;
++  gap: 9px;
++  min-height: 42px;
++  padding: 9px 11px;
++  border: 1px solid #e2e9e4;
++  border-radius: 9px;
++  color: #344d41;
++  background: #fbfcfb;
++  font-size: 13px;
++  cursor: pointer;
++}
++
++.cafe-choice input {
++  accent-color: #167d68;
++}
++
++.sequence-editor {
++  padding: 18px;
++  border: 1px solid #e2e9e4;
++  border-radius: 12px;
++  background: #fbfcfb;
++}
++
++.sequence-list {
++  display: grid;
++  gap: 7px;
++  margin: 12px 0 0;
++  padding: 0;
++  list-style: none;
++}
++
++.sequence-list li {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  min-height: 42px;
++  padding: 6px 9px;
++  border: 1px solid #e3eae5;
++  border-radius: 9px;
++  background: #fff;
++  color: #344d41;
++  font-size: 13px;
++}
++
++.sequence-number,
++.route-stepper li > span {
++  display: inline-grid;
++  flex: 0 0 27px;
++  width: 27px;
++  height: 27px;
++  place-items: center;
++  border-radius: 50%;
++  color: #fff;
++  background: #167d68;
++  font-size: 11px;
++  font-weight: 800;
++}
++
++.sequence-actions {
++  display: flex;
++  gap: 4px;
++  margin-left: auto;
++}
++
++.sequence-actions button {
++  width: 30px;
++  height: 30px;
++  border: 1px solid #d9e2dc;
++  border-radius: 7px;
++  color: #315849;
++  background: #fff;
++  font-size: 16px;
++  cursor: pointer;
++}
++
++.sequence-actions button:disabled {
++  opacity: 0.35;
++  cursor: not-allowed;
++}
++
++.primary-button {
++  min-height: 43px;
++  padding: 0 18px;
++  border: 0;
++  border-radius: 9px;
++  color: #fff;
++  background: #167d68;
++  font: inherit;
++  font-size: 13px;
++  font-weight: 750;
++  cursor: pointer;
++}
++
++.primary-button:hover:not(:disabled) {
++  background: #116a59;
++}
++
++.primary-button:disabled {
++  opacity: 0.55;
++  cursor: not-allowed;
++}
++
++.secondary-button {
++  margin-top: 12px;
++}
++
++.replay-sequence {
++  margin-top: 18px;
++}
++
++.success-message {
++  margin: 18px 0 0;
++  padding: 12px 14px;
++  border: 1px solid #c4e3d3;
++  border-radius: 10px;
++  color: #17634e;
++  background: #eff9f3;
++  font-size: 13px;
++}
++
++.route-stepper {
++  display: flex;
++  align-items: center;
++  gap: 0;
++  overflow-x: auto;
++  margin: 14px 0 0;
++  padding: 15px;
++  border: 1px solid #e2e9e4;
++  border-radius: 12px;
++  background: #fff;
++  list-style: none;
++}
++
++.route-stepper li {
++  display: flex;
++  flex: 0 0 auto;
++  align-items: center;
++  gap: 7px;
++  color: #385548;
++  font-size: 11px;
++}
++
++.route-stepper li:not(:last-child)::after {
++  content: "→";
++  margin: 0 9px;
++  color: #789087;
++  font-size: 17px;
++}
++
++.route-stepper .depot-step > span {
++  color: #fff;
++  background: #b36a24;
++}
++
++.route-stepper strong {
++  font-weight: 700;
++}
++
++.save-route-row {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 14px;
++  margin-top: 14px;
++}
++
++.route-marker-wrapper {
++  background: transparent;
++  border: 0;
++}
++
++.route-marker {
++  display: grid;
++  width: 34px;
++  height: 34px;
++  place-items: center;
++  border: 3px solid #fff;
++  border-radius: 50%;
++  color: #fff;
++  background: #167d68;
++  box-shadow: 0 2px 9px rgba(17, 55, 42, 0.45);
++  font-size: 12px;
++  font-weight: 850;
++}
++
++.route-marker-depot {
++  width: 42px;
++  height: 42px;
++  background: #bd6923;
++  font-size: 10px;
++}
++
+ @media (max-width: 700px) {
+   .app-shell {
+     width: min(100% - 28px, 1120px);
+@@ -348,4 +599,22 @@
+   .route-map {
+     height: 360px;
+   }
++
++  .mode-tabs {
++    gap: 4px;
++  }
++
++  .mode-tabs button {
++    padding: 0 9px;
++    font-size: 11px;
++  }
++
++  .save-route-row {
++    align-items: stretch;
++    flex-direction: column;
++  }
++
++  .route-stepper {
++    justify-content: flex-start;
++  }
+ }
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 3c32a67..4cb99fd 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,72 +1,171 @@
+-import { useEffect, useState } from 'react'
++import { useEffect, useMemo, useState } from 'react'
+ import RouteReplayMap from './components/RouteReplayMap.jsx'
+ import './App.css'
+ 
+ const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
++const TODAY = localDateString(new Date())
+ const SOLVERS = [
+-  ['held_karp', 'Held-Karp'],
++  ['held_karp', 'Held–Karp'],
+   ['two_opt', '2-opt'],
+   ['nearest_neighbour', 'Nearest neighbour'],
+ ]
+ 
++function localDateString(date) {
++  const year = date.getFullYear()
++  const month = String(date.getMonth() + 1).padStart(2, '0')
++  const day = String(date.getDate()).padStart(2, '0')
++  return `${year}-${month}-${day}`
++}
++
+ function describeFetchError(fetchError) {
+   if (fetchError instanceof TypeError) {
+-    return `Cannot reach the API at ${API_BASE}. Start the Django server and check the frontend API URL and backend CORS settings.`
++    return `Cannot reach the API at ${API_BASE}. Start Django and check the API URL and CORS settings.`
+   }
+   return fetchError.message
+ }
+ 
++async function requestJson(path, options = {}) {
++  const response = await fetch(`${API_BASE}${path}`, options)
++  let data
++  try {
++    data = await response.json()
++  } catch {
++    throw new Error(`The API returned an unreadable response (${response.status}).`)
++  }
++  if (!response.ok) throw new Error(data.error || `API request failed (${response.status}).`)
++  return data
++}
++
+ function App() {
++  const [mode, setMode] = useState('planning')
+   const [dates, setDates] = useState([])
+-  const [selectedDate, setSelectedDate] = useState('')
++  const [cafes, setCafes] = useState([])
++  const [selectedDate, setSelectedDate] = useState(() => {
++    const tomorrow = new Date()
++    tomorrow.setDate(tomorrow.getDate() + 1)
++    return localDateString(tomorrow)
++  })
++  const [selectedCafeIds, setSelectedCafeIds] = useState([])
++  const [manualCafeOrder, setManualCafeOrder] = useState([])
+   const [plan, setPlan] = useState(null)
+   const [selectedSolver, setSelectedSolver] = useState('held_karp')
+-  const [loadingDates, setLoadingDates] = useState(true)
++  const [loadingData, setLoadingData] = useState(true)
+   const [loadingPlan, setLoadingPlan] = useState(false)
++  const [savingRoute, setSavingRoute] = useState(false)
++  const [manualDirty, setManualDirty] = useState(false)
++  const [message, setMessage] = useState('')
+   const [error, setError] = useState('')
+ 
++  const activeCafes = useMemo(() => cafes.filter((cafe) => cafe.is_active), [cafes])
++  const cafeById = useMemo(() => new Map(cafes.map((cafe) => [cafe.id, cafe])), [cafes])
++
+   useEffect(() => {
+-    const controller = new AbortController()
+-    fetch(`${API_BASE}/dates/`, { signal: controller.signal })
+-      .then(async (response) => {
+-        const data = await response.json()
+-        if (!response.ok) throw new Error(data.error || 'Could not load delivery dates.')
+-        return data
+-      })
+-      .then((data) => {
+-        const availableDates = Array.isArray(data.dates) ? data.dates : []
++    let cancelled = false
++    Promise.all([requestJson('/dates/'), requestJson('/cafes/')])
++      .then(([dateData, cafeData]) => {
++        if (cancelled) return
++        const availableDates = Array.isArray(dateData.dates) ? dateData.dates : []
+         setDates(availableDates)
+-        setSelectedDate((currentDate) => currentDate || availableDates[0] || '')
++        setCafes(Array.isArray(cafeData.cafes) ? cafeData.cafes : [])
+       })
+       .catch((fetchError) => {
+-        if (fetchError.name !== 'AbortError') setError(describeFetchError(fetchError))
++        if (!cancelled) setError(describeFetchError(fetchError))
+       })
+       .finally(() => {
+-        if (!controller.signal.aborted) setLoadingDates(false)
++        if (!cancelled) setLoadingData(false)
+       })
+-
+-    return () => controller.abort()
++    return () => {
++      cancelled = true
++    }
+   }, [])
+ 
++  function changeMode(nextMode) {
++    setMode(nextMode)
++    setPlan(null)
++    setError('')
++    setMessage('')
++    setManualCafeOrder([])
++    setManualDirty(false)
++    if (nextMode === 'replay') {
++      setSelectedDate(dates[0] || '')
++      setSelectedCafeIds([])
++    } else {
++      const tomorrow = new Date()
++      tomorrow.setDate(tomorrow.getDate() + 1)
++      setSelectedDate(localDateString(tomorrow))
++      setSelectedCafeIds([])
++    }
++  }
++
++  function toggleCafe(cafeId, checked) {
++    setSelectedCafeIds((current) => {
++      const next = checked
++        ? [...current, cafeId]
++        : current.filter((id) => id !== cafeId)
++      return next
++    })
++    setManualCafeOrder((current) => {
++      const next = checked
++        ? [...current, cafeId]
++        : current.filter((id) => id !== cafeId)
++      return next
++    })
++    setPlan(null)
++    setManualDirty(false)
++  }
++
++  function moveCafe(cafeId, delta) {
++    setManualCafeOrder((current) => {
++      const index = current.indexOf(cafeId)
++      const destination = index + delta
++      if (index < 0 || destination < 0 || destination >= current.length) return current
++      const next = [...current]
++      ;[next[index], next[destination]] = [next[destination], next[index]]
++      return next
++    })
++    setManualDirty(true)
++    setMessage('')
++  }
++
+   async function handlePlanRoute(event) {
+     event.preventDefault()
++    setError('')
++    setMessage('')
+     if (!selectedDate) {
+-      setError('Choose a delivery date first.')
++      setError('Choose a date first.')
++      return
++    }
++    if (mode === 'planning' && selectedCafeIds.length === 0) {
++      setError('Select at least one active cafe for the future route.')
+       return
+     }
+ 
+     setLoadingPlan(true)
+-    setError('')
+-    setPlan(null)
+     try {
+-      const response = await fetch(`${API_BASE}/routes/plan/`, {
++      const body = {
++        date: selectedDate,
++        mode,
++      }
++      if (manualCafeOrder.length > 0) body.manual_cafe_ids = manualCafeOrder
++      if (mode === 'planning') body.cafe_ids = selectedCafeIds
++      const data = await requestJson('/routes/plan/', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify({ date: selectedDate }),
++        body: JSON.stringify(body),
+       })
+-      const data = await response.json()
+-      if (!response.ok) throw new Error(data.error || 'Could not plan this route.')
+       setPlan(data)
++      setSelectedCafeIds(data.nodes.filter((node) => node.cafe_id).map((node) => node.cafe_id))
++      if (manualCafeOrder.length === 0) {
++        setManualCafeOrder(data.saved_route?.cafe_ids || data.manual_route.cafe_ids)
++      }
++      setManualDirty(false)
++      if (data.saved_route) {
++        setSelectedSolver('saved_route')
++      } else if (mode === 'replay') {
++        setSelectedSolver('manual')
++      } else {
++        setSelectedSolver('held_karp')
++      }
+     } catch (fetchError) {
+       setError(describeFetchError(fetchError))
+     } finally {
+@@ -74,7 +173,83 @@ function App() {
+     }
+   }
+ 
+-  const activeSolver = plan?.solvers?.[selectedSolver]
++  function idsForSelectedRoute() {
++    if (selectedSolver === 'manual') return manualCafeOrder
++    if (selectedSolver === 'saved_route') return plan?.saved_route?.cafe_ids || []
++    const result = plan?.solvers?.[selectedSolver]
++    if (!result) return []
++    const nodeById = new Map(plan.nodes.map((node) => [node.id, node]))
++    return result.order.slice(1, -1).map((nodeId) => nodeById.get(nodeId)?.cafe_id)
++  }
++
++  async function handleSaveRoute() {
++    if (!plan) return
++    const cafeIds = idsForSelectedRoute()
++    setSavingRoute(true)
++    setError('')
++    setMessage('')
++    try {
++      const data = await requestJson('/routes/save/', {
++        method: 'POST',
++        headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({
++          date: selectedDate,
++          route_type: mode === 'planning' ? 'planned' : 'actual',
++          solver: selectedSolver === 'saved_route'
++            ? plan.saved_route.solver
++            : selectedSolver,
++          cafe_ids: cafeIds,
++        }),
++      })
++      const nodeByCafeId = new Map(
++        plan.nodes.filter((node) => node.cafe_id).map((node) => [node.cafe_id, node.id]),
++      )
++      const savedOrder = [0, ...data.cafe_ids.map((id) => nodeByCafeId.get(id)), 0]
++      setPlan((current) => ({
++        ...current,
++        saved_route: {
++          ...data,
++          order: savedOrder,
++        },
++      }))
++      setSelectedSolver('saved_route')
++      setMessage(
++        mode === 'planning'
++          ? 'Future route saved as the plan for this date.'
++          : 'Your actual route sequence was saved for this date.',
++      )
++    } catch (saveError) {
++      setError(describeFetchError(saveError))
++    } finally {
++      setSavingRoute(false)
++    }
++  }
++
++  const activeSolver =
++    selectedSolver === 'manual'
++      ? plan?.manual_route
++      : selectedSolver === 'saved_route'
++        ? plan?.saved_route
++        : plan?.solvers?.[selectedSolver]
++  const nodeIdByCafeId = new Map(
++    (plan?.nodes || []).filter((node) => node.cafe_id).map((node) => [node.cafe_id, node.id]),
++  )
++  const manualMapOrder = [
++    0,
++    ...manualCafeOrder.map((cafeId) => nodeIdByCafeId.get(cafeId)).filter(Boolean),
++    0,
++  ]
++  const displayedOrder = selectedSolver === 'manual' ? manualMapOrder : activeSolver?.order || []
++  const displayedCafeOrder =
++    selectedSolver === 'manual'
++      ? manualCafeOrder
++      : selectedSolver === 'saved_route'
++        ? plan?.saved_route?.cafe_ids || []
++        : (activeSolver?.order || [])
++            .slice(1, -1)
++            .map((nodeId) => plan?.nodes.find((node) => node.id === nodeId)?.cafe_id)
++            .filter(Boolean)
++  const routeTypeLabel = mode === 'planning' ? 'PLANNED ROUTE' : 'PAST REPLAY'
+ 
+   return (
+     <main className="app-shell">
+@@ -83,61 +258,161 @@ function App() {
+           <span className="brand-mark" aria-hidden="true">D</span>
+           <span>Dairy Route Optimizer</span>
+         </a>
+-        <span className="topbar-note">DELIVERY PLANNING</span>
++        <nav className="mode-tabs" aria-label="Route mode">
++          <button
++            type="button"
++            className={mode === 'planning' ? 'selected' : ''}
++            aria-pressed={mode === 'planning'}
++            onClick={() => changeMode('planning')}
++          >
++            Plan future route
++          </button>
++          <button
++            type="button"
++            className={mode === 'replay' ? 'selected' : ''}
++            aria-pressed={mode === 'replay'}
++            onClick={() => changeMode('replay')}
++          >
++            Past replay
++          </button>
++        </nav>
+       </header>
+ 
+       <section className="intro">
+-        <p className="eyebrow">ROUTE WORKSPACE</p>
+-        <h1>Plan a better delivery day.</h1>
++        <p className="eyebrow">{routeTypeLabel}</p>
++        <h1>{mode === 'planning' ? 'Plan the next delivery route.' : 'Replay a delivery day.'}</h1>
+         <p className="intro-copy">
+-          Compare route strategies and view the selected drive across your delivery stops.
++          {mode === 'planning'
++            ? 'Select the active cafes expected for the day, compare routes, and save the route you will use.'
++            : 'Replay all cafes delivered that day—including cafes now marked dormant—and compare your entered order with the solvers.'}
+         </p>
+       </section>
+ 
+-      <section className="planner-card" aria-labelledby="planner-title">
+-        <div>
+-          <p className="eyebrow">DELIVERY DATE</p>
+-          <h2 id="planner-title">Choose the day to plan</h2>
+-        </div>
+-        <form className="date-form" onSubmit={handlePlanRoute}>
+-          <label htmlFor="delivery-date">Date</label>
+-          <div className="date-controls">
++      <form className="planner-card route-input-card" onSubmit={handlePlanRoute}>
++        <div className="date-block">
++          <p className="eyebrow">{mode === 'planning' ? 'DELIVERY DATE' : 'HISTORICAL DATE'}</p>
++          <h2>{mode === 'planning' ? 'When is the next delivery?' : 'Choose a day to replay'}</h2>
++          {mode === 'planning' ? (
+             <input
+-              id="delivery-date"
+               type="date"
++              min={TODAY}
+               value={selectedDate}
+-              onChange={(event) => setSelectedDate(event.target.value)}
+-              aria-describedby="dates-help"
++              onChange={(event) => {
++                setSelectedDate(event.target.value)
++                setPlan(null)
++              }}
++              required
+             />
+-            <button type="submit" disabled={loadingPlan || !selectedDate}>
+-              {loadingPlan ? 'Planning…' : 'Plan route'}
+-            </button>
++          ) : (
++            <select
++              value={selectedDate}
++              onChange={(event) => {
++                setSelectedDate(event.target.value)
++                setPlan(null)
++                setManualCafeOrder([])
++                setManualDirty(false)
++              }}
++              disabled={dates.length === 0}
++              required
++            >
++              <option value="">Choose a delivery date</option>
++              {dates.map((date) => <option key={date} value={date}>{date}</option>)}
++            </select>
++          )}
++        </div>
++
++        {mode === 'planning' && (
++          <div className="cafe-picker">
++            <p className="eyebrow">ACTIVE CAFES</p>
++            <h2>Select expected stops</h2>
++            <div className="cafe-checklist">
++              {activeCafes.map((cafe) => (
++                <label className="cafe-choice" key={cafe.id}>
++                  <input
++                    type="checkbox"
++                    checked={selectedCafeIds.includes(cafe.id)}
++                    onChange={(event) => toggleCafe(cafe.id, event.target.checked)}
++                  />
++                  <span>{cafe.name}</span>
++                </label>
++              ))}
++              {!loadingData && activeCafes.length === 0 && (
++                <p className="helper-text">No active cafes are available. Check cafe status in Django admin.</p>
++              )}
++            </div>
+           </div>
+-          <p id="dates-help" className="helper-text">
+-            {loadingDates
+-              ? 'Loading dates from the backend…'
+-              : dates.length > 0
+-                ? `${dates.length} delivery ${dates.length === 1 ? 'date' : 'dates'} available`
+-                : 'No imported delivery dates yet. Enter a date after uploading your workbook.'}
+-          </p>
+-        </form>
+-      </section>
++        )}
++
++        {mode === 'planning' && selectedCafeIds.length > 0 && (
++          <div className="sequence-editor">
++            <p className="eyebrow">YOUR VISIT ORDER</p>
++            <p className="helper-text">Reorder stops with the arrows. Dairy is always the start and return.</p>
++            <ol className="sequence-list">
++              {manualCafeOrder.map((cafeId, index) => (
++                <li key={cafeId}>
++                  <span className="sequence-number">{index + 1}</span>
++                  <span>{cafeById.get(cafeId)?.name || `Cafe ${cafeId}`}</span>
++                  <div className="sequence-actions">
++                    <button type="button" aria-label={`Move ${cafeById.get(cafeId)?.name} up`} disabled={index === 0} onClick={() => moveCafe(cafeId, -1)}>↑</button>
++                    <button type="button" aria-label={`Move ${cafeById.get(cafeId)?.name} down`} disabled={index === manualCafeOrder.length - 1} onClick={() => moveCafe(cafeId, 1)}>↓</button>
++                  </div>
++                </li>
++              ))}
++            </ol>
++          </div>
++        )}
++
++        <button className="primary-button" type="submit" disabled={loadingPlan || loadingData}>
++          {loadingPlan ? 'Comparing routes…' : mode === 'planning' ? 'Compare future routes' : 'Replay and compare'}
++        </button>
++      </form>
+ 
+       {error && <p className="alert" role="alert">{error}</p>}
++      {message && <p className="success-message" role="status">{message}</p>}
+ 
+       {plan && (
+         <>
++          {mode === 'replay' && (
++            <section className="sequence-editor replay-sequence">
++              <div>
++                <p className="eyebrow">ENTERED / ACTUAL ORDER</p>
++                <h2>Set the route you took</h2>
++                <p className="helper-text">All cafes with stops on this date are included, even if now dormant.</p>
++              </div>
++              <ol className="sequence-list">
++                {manualCafeOrder.map((cafeId, index) => (
++                  <li key={cafeId}>
++                    <span className="sequence-number">{index + 1}</span>
++                    <span>{cafeById.get(cafeId)?.name || plan.nodes.find((node) => node.cafe_id === cafeId)?.name}</span>
++                    <div className="sequence-actions">
++                      <button type="button" aria-label={`Move stop ${index + 1} up`} disabled={index === 0} onClick={() => moveCafe(cafeId, -1)}>↑</button>
++                      <button type="button" aria-label={`Move stop ${index + 1} down`} disabled={index === manualCafeOrder.length - 1} onClick={() => moveCafe(cafeId, 1)}>↓</button>
++                    </div>
++                  </li>
++                ))}
++              </ol>
++              <button
++                className="secondary-button"
++                type="button"
++                disabled={loadingPlan || !manualDirty}
++                onClick={() => handlePlanRoute({ preventDefault() {} })}
++              >
++                Update comparison for this order
++              </button>
++            </section>
++          )}
++
+           <section className="summary-row" aria-label="Route summary">
+             <article className="summary-card">
+-              <span>DELIVERY DATE</span>
++              <span>DATE</span>
+               <strong>{plan.date}</strong>
+             </article>
+             <article className="summary-card">
+-              <span>ACTIVE STOPS</span>
++              <span>STOPS</span>
+               <strong>{plan.n_stops}</strong>
+             </article>
+             <article className="summary-card">
+-              <span>HELD-KARP SAVING</span>
++              <span>HELD–KARP SAVING VS NEAREST</span>
+               <strong>{Number(plan.saving_km).toFixed(2)} km</strong>
+             </article>
+           </section>
+@@ -145,23 +420,40 @@ function App() {
+           <section className="results-section" aria-labelledby="results-title">
+             <div className="section-heading">
+               <div>
+-                <p className="eyebrow">COMPARE STRATEGIES</p>
+-                <h2 id="results-title">Route results</h2>
++                <p className="eyebrow">ROUTE COMPARISON</p>
++                <h2 id="results-title">{mode === 'planning' ? 'Choose the route to use' : 'Your route vs. the algorithms'}</h2>
+               </div>
+               <label className="solver-picker">
+                 Show on map
+-                <select
+-                  value={selectedSolver}
+-                  onChange={(event) => setSelectedSolver(event.target.value)}
+-                >
+-                  {SOLVERS.map(([key, label]) => (
+-                    <option key={key} value={key}>{label}</option>
+-                  ))}
++                <select value={selectedSolver} onChange={(event) => setSelectedSolver(event.target.value)}>
++                  <option value="manual">Your entered order</option>
++                  {plan.saved_route && <option value="saved_route">{mode === 'planning' ? 'Saved plan' : 'Saved actual route'}</option>}
++                  {SOLVERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                 </select>
+               </label>
+             </div>
+ 
+             <div className="solver-grid">
++              <button
++                className={`solver-card ${selectedSolver === 'manual' ? 'selected' : ''}`}
++                type="button"
++                onClick={() => setSelectedSolver('manual')}
++              >
++                <span>Your entered order</span>
++                <strong>{manualDirty ? 'Update order' : `${Number(plan.manual_route.distance).toFixed(2)} km`}</strong>
++                <small>{manualCafeOrder.length} cafes, in your sequence</small>
++              </button>
++              {plan.saved_route && (
++                <button
++                  className={`solver-card ${selectedSolver === 'saved_route' ? 'selected' : ''}`}
++                  type="button"
++                  onClick={() => setSelectedSolver('saved_route')}
++                >
++                  <span>{mode === 'planning' ? 'Saved plan' : 'Saved actual route'} · {plan.saved_route.solver}</span>
++                  <strong>{Number(plan.saved_route.distance).toFixed(2)} km</strong>
++                  <small>Previously saved for this date</small>
++                </button>
++              )}
+               {SOLVERS.map(([key, label]) => {
+                 const result = plan.solvers?.[key]
+                 if (!result) return null
+@@ -170,7 +462,6 @@ function App() {
+                     className={`solver-card ${selectedSolver === key ? 'selected' : ''}`}
+                     key={key}
+                     type="button"
+-                    aria-pressed={selectedSolver === key}
+                     onClick={() => setSelectedSolver(key)}
+                   >
+                     <span>{label}</span>
+@@ -184,18 +475,44 @@ function App() {
+             <div className="map-heading">
+               <div>
+                 <p className="eyebrow">ROAD VIEW</p>
+-                <h2>{SOLVERS.find(([key]) => key === selectedSolver)?.[1]} route</h2>
++                <h2>{selectedSolver === 'manual' ? 'Your entered route' : selectedSolver === 'saved_route' ? 'Saved route' : `${SOLVERS.find(([key]) => key === selectedSolver)?.[1]} route`}</h2>
+               </div>
+               <span className="map-distance">
+-                {activeSolver ? `${Number(activeSolver.distance).toFixed(2)} km` : ''}
++                {activeSolver && !(selectedSolver === 'manual' && manualDirty)
++                  ? `${Number(activeSolver.distance).toFixed(2)} km`
++                  : 'Update order to refresh distance'}
+               </span>
+             </div>
+-            <RouteReplayMap nodes={plan.nodes} routeOrder={activeSolver?.order || []} />
++
++            {activeSolver && (
++              <RouteReplayMap nodes={plan.nodes} routeOrder={displayedOrder} />
++            )}
++
++            <ol className="route-stepper" aria-label="Route sequence">
++              <li className="depot-step"><span>S</span><strong>Start · Dairy</strong></li>
++              {displayedCafeOrder.map((cafeId, index) => (
++                <li key={cafeId}><span>{index + 1}</span><strong>{cafeById.get(cafeId)?.name || plan.nodes.find((node) => node.cafe_id === cafeId)?.name}</strong></li>
++              ))}
++              <li className="depot-step"><span>↩</span><strong>Return · Dairy</strong></li>
++            </ol>
++
++            <div className="save-route-row">
++              <p className="helper-text">
++                {mode === 'planning'
++                  ? 'Save the selected algorithm or your own stop order as the plan for this date.'
++                  : 'Save your entered sequence as the actual route for this replay date.'}
++              </p>
++              <button className="primary-button" type="button" disabled={savingRoute || (selectedSolver === 'manual' && manualDirty)} onClick={handleSaveRoute}>
++                {savingRoute ? 'Saving…' : mode === 'planning' ? 'Save selected route as plan' : 'Save route as actual'}
++              </button>
++            </div>
+           </section>
+         </>
+       )}
+ 
+-      <footer className="footer-note">Route distances are estimates; road directions come from OSRM.</footer>
++      <footer className="footer-note">
++        Route scores use GPS distance estimates; the map shows OSRM road geometry. Dairy is always the start and return.
++      </footer>
+     </main>
+   )
+ }
+diff --git a/frontend/src/components/RouteReplayMap.jsx b/frontend/src/components/RouteReplayMap.jsx
+index 183cebf..3cdad7e 100644
+--- a/frontend/src/components/RouteReplayMap.jsx
++++ b/frontend/src/components/RouteReplayMap.jsx
+@@ -41,6 +41,17 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY
+     () => safeRouteOrder.map((nodeId) => nodeById.get(nodeId)),
+     [nodeById, safeRouteOrder],
+   )
++  const stopNumbers = useMemo(() => {
++    const numbers = new Map()
++    let number = 1
++    safeRouteOrder.forEach((nodeId) => {
++      if (nodeId !== 0 && !numbers.has(nodeId)) {
++        numbers.set(nodeId, number)
++        number += 1
++      }
++    })
++    return numbers
++  }, [safeRouteOrder])
+   const validRoute = orderedNodes.every(
+     (node) => node && Number.isFinite(node.lat) && Number.isFinite(node.lng),
+   )
+@@ -102,13 +113,27 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY
+           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+           attribution="OpenStreetMap contributors"
+         />
+-        {safeNodes.map((node) => (
+-          <Marker key={node.id} position={[node.lat, node.lng]}>
++        {safeNodes.map((node) => {
++          const isDepot = node.id === 0
++          const stopNumber = stopNumbers.get(node.id)
++          const icon = L.divIcon({
++            className: 'route-marker-wrapper',
++            html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : stopNumber ?? '•'}</span>`,
++            iconSize: isDepot ? [42, 42] : [34, 34],
++            iconAnchor: isDepot ? [21, 21] : [17, 17],
++          })
++          return (
++          <Marker key={node.id} position={[node.lat, node.lng]} icon={icon}>
+             <Popup>
+-              <strong>{node.id === 0 ? 'Dairy Depot' : node.name}</strong>
++              {isDepot ? (
++                <strong>START / RETURN · Dairy Depot</strong>
++              ) : (
++                <strong>Stop {stopNumber ?? '—'} · {node.name}</strong>
++              )}
+             </Popup>
+           </Marker>
+-        ))}
++          )
++        })}
+         {roadPath.length > 1 && (
+           <Polyline
+             positions={roadPath}

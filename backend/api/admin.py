@@ -5,6 +5,8 @@ from .models import Cafe, RoutePlan, Stop
 @admin.register(Cafe)
 class CafeAdmin(admin.ModelAdmin):
     list_display = ("name", "lat", "lng", "is_active")
+    list_editable = ("lat", "lng", "is_active")
+    search_fields = ("name",)
 
 
 @admin.register(Stop)

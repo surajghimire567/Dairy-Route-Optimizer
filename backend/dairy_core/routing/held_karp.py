@@ -1,6 +1,5 @@
 from typing import List, Sequence, Tuple
 from .base import RouteSolver, route_length
-from .nearest_2opt import TwoOptSolver
 
 
 class HeldKarpSolver(RouteSolver):
@@ -11,8 +10,9 @@ class HeldKarpSolver(RouteSolver):
     Uses bitmasks to represent subsets of visited cafe stops:
     - Cafe index j (1..N-1) corresponds to bit (j - 1).
     - Subsets are filled in increasing order of subset size.
-    - Safety guard: Capped at N <= 11 nodes (depot 0 + max 10 cafes).
-      Falls back to 2-opt for N > 11.
+    This remains exact for every input size. Runtime and memory grow
+    exponentially, so callers should keep problem sizes within their
+    operational limits.
     """
 
     def solve(self, distance_matrix: Sequence[Sequence[float]]) -> Tuple[List[int], float]:
@@ -32,11 +32,6 @@ class HeldKarpSolver(RouteSolver):
         if n_nodes == 2:
             return [0, 1, 0], route_length(distance_matrix, [0, 1, 0])
 
-        # Safety Guard: Fall back to 2-opt if n_cafes > 10 (n_nodes > 11)
-        if n_nodes > 11:
-            two_opt = TwoOptSolver()
-            return two_opt.solve(distance_matrix)
-
         n_cafes = n_nodes - 1
         num_subsets = 1 << n_cafes
 
@@ -52,7 +47,7 @@ class HeldKarpSolver(RouteSolver):
         for subset_size in range(2, n_cafes + 1):
             for mask in range(1, num_subsets):
                 # Count set bits in mask
-                if bin(mask).count("1") != subset_size:
+                if mask.bit_count() != subset_size:
                     continue
 
                 # Find all cafe stops j present in current subset mask

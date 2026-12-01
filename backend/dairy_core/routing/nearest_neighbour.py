@@ -4,7 +4,7 @@ from .base import RouteSolver, route_length
 
 class NearestNeighbourSolver(RouteSolver):
     """
-    Greedy heuristic for an open path starting at depot 0.
+    Greedy round-trip heuristic starting and ending at depot 0.
     At each step, jumps to the closest unvisited stop.
     Ties go to the stop with the lowest node index.
     """

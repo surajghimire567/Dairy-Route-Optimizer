@@ -40,7 +40,7 @@ class TestHeldKarpRoundTrip(unittest.TestCase):
             self.assertAlmostEqual(hk_km, brute_km, places=9)
             self.assertAlmostEqual(hk_km, route_length(mat, hk_order), places=9)
 
-    def test_fallback_above_10_cafes(self):
+    def test_solves_more_than_10_cafes(self):
         size = 12
         mat = [[0.0] * size for _ in range(size)]
         for i in range(size):
@@ -51,6 +51,7 @@ class TestHeldKarpRoundTrip(unittest.TestCase):
         self.assertEqual(order[0], 0)
         self.assertEqual(order[-1], 0)
         self.assertEqual(len(order), 13)
+        self.assertAlmostEqual(distance, 60.0)
 
     def test_small_edge_cases(self):
         self.assertEqual(self.solver.solve([[0.0]]), ([0], 0.0))

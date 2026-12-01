@@ -1,0 +1,1174 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,14 @@
++# Local development can use SQLite without any database service.
++DEBUG=true
++SECRET_KEY=replace-with-a-random-secret-before-deployment
++DB_ENGINE=django.db.backends.sqlite3
++CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
++ALLOWED_HOSTS=localhost,127.0.0.1
++
++# For PostgreSQL, set DB_ENGINE=django.db.backends.postgresql and configure:
++# DB_NAME=your_database
++# DB_USER=your_user
++# DB_PASSWORD=your_password
++# DB_HOST=localhost
++# DB_PORT=5432
++# DB_SSLMODE=require
+diff --git a/.gitignore b/.gitignore
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,4 +1,9 @@
+ .venv
+ node_modules
+ .env
+-backend/data/*.xlsx
++__pycache__/
++.pytest_cache/
++*.py[cod]
++backend/db.sqlite3
++frontend/dist/
++.DS_Store
+diff --git a/README.md b/README.md
+new file mode 100644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,76 @@
++# Dairy Route Optimizer
++
++Full-stack route planning for dairy deliveries. The Django API imports the
++`Clean Data` sheet from an Excel workbook and compares nearest-neighbour,
++2-opt, and exact Held–Karp round trips. The React app provides Data and Route
++Planner views.
++
++## Requirements
++
++- Python 3.12+
++- Node.js 22.12+ (or a compatible newer LTS release)
++- GPS coordinates for every cafe that will be routed
++
++## Run locally
++
++1. Copy `.env.example` to `.env` in the project root. The default configuration
++   uses a local SQLite database and needs no database server.
++2. Start the API:
++
++   ```bash
++   cd backend
++   python -m venv .venv
++   # Activate .venv, then:
++   pip install -r requirements.txt
++   python manage.py migrate
++   python manage.py createsuperuser
++   python manage.py runserver
++   ```
++
++3. In a second terminal, start the web app:
++
++   ```bash
++   cd frontend
++   npm ci
++   npm run dev
++   ```
++
++4. Open the Vite address shown in the terminal (normally
++   `http://localhost:5173`). Use **Data** to import an `.xlsx` workbook with a
++   `Clean Data` sheet and the columns `Date`, `Cafe`, and `Quantity (kg)`.
++5. The workbook does not contain cafe GPS coordinates. Open
++   `http://127.0.0.1:8000/admin/`, sign in with the superuser created above,
++   and edit the cafe latitude and longitude fields. Then use **Route Planner**.
++
++Set `VITE_API_BASE_URL` in `frontend/.env.local` if the API is hosted at a
++different address; its value should end in `/api`.
++
++## Tests
++
++From the `backend` directory, install the development test dependencies and
++run the focused project suite:
++
++```bash
++pip install -r requirements-dev.txt
++pytest -q
++```
++
++## PostgreSQL
++
++To use PostgreSQL instead of the local SQLite default, set
++`DB_ENGINE=django.db.backends.postgresql` in `.env`, then provide `DB_NAME`,
++`DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT`. Set `DB_SSLMODE=require`
++for a managed database that requires TLS. Run migrations after configuring
++the connection.
++
++## API
++
++- `POST /api/import/` — multipart upload using the `file` field
++- `GET /api/dates/` — dates with active delivery stops
++- `POST /api/routes/plan/` — JSON body such as `{"date":"2026-01-01"}`
++- `/admin/` — manage cafes, including their GPS coordinates
++
++The optimizer's distance matrix uses straight-line GPS distance adjusted by a
++road factor; OSRM supplies the map's displayed road geometry. Distances shown
++are estimates, not verified odometer distances. Held–Karp is exact but has
++exponential runtime and memory use as the number of stops grows.
+diff --git a/backend/api/admin.py b/backend/api/admin.py
+--- a/backend/api/admin.py
++++ b/backend/api/admin.py
+@@ -5,6 +5,8 @@
+ @admin.register(Cafe)
+ class CafeAdmin(admin.ModelAdmin):
+     list_display = ("name", "lat", "lng", "is_active")
++    list_editable = ("lat", "lng", "is_active")
++    search_fields = ("name",)
+ 
+ 
+ @admin.register(Stop)
+diff --git a/backend/config/settings.py b/backend/config/settings.py
+--- a/backend/config/settings.py
++++ b/backend/config/settings.py
+@@ -14,7 +14,11 @@
+ 
+ SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-key-for-dev")
+ DEBUG = os.getenv("DEBUG", "true").lower() == "true"
+-ALLOWED_HOSTS = ["*"]
++ALLOWED_HOSTS = [
++    host.strip()
++    for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
++    if host.strip()
++]
+ 
+ INSTALLED_APPS = [
+     "django.contrib.admin",
+@@ -58,17 +62,30 @@
+ 
+ WSGI_APPLICATION = "config.wsgi.application"
+ 
+-DATABASES = {
+-    "default": {
+-        "ENGINE": "django.db.backends.postgresql",
+-        "NAME": os.getenv("DB_NAME", "postgres"),
+-        "USER": os.getenv("DB_USER", "postgres"),
+-        "PASSWORD": os.getenv("DB_PASSWORD", ""),
+-        "HOST": os.getenv("DB_HOST", "aws-0-ap-southeast-1.pooler.supabase.com"),
+-        "PORT": os.getenv("DB_PORT", "5432"),
+-        "OPTIONS": {"sslmode": "require"},
++DB_ENGINE = os.getenv("DB_ENGINE", "django.db.backends.sqlite3")
++if DB_ENGINE == "django.db.backends.sqlite3":
++    DATABASES = {
++        "default": {
++            "ENGINE": DB_ENGINE,
++            "NAME": os.getenv("DB_NAME", str(BASE_DIR / "db.sqlite3")),
++        }
+     }
+-}
++else:
++    DB_OPTIONS = {}
++    DB_SSLMODE = os.getenv("DB_SSLMODE")
++    if DB_SSLMODE:
++        DB_OPTIONS["sslmode"] = DB_SSLMODE
++    DATABASES = {
++        "default": {
++            "ENGINE": DB_ENGINE,
++            "NAME": os.getenv("DB_NAME", "postgres"),
++            "USER": os.getenv("DB_USER", "postgres"),
++            "PASSWORD": os.getenv("DB_PASSWORD", ""),
++            "HOST": os.getenv("DB_HOST", "localhost"),
++            "PORT": os.getenv("DB_PORT", "5432"),
++            "OPTIONS": DB_OPTIONS,
++        }
++    }
+ 
+ AUTH_PASSWORD_VALIDATORS = [
+     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+@@ -85,7 +102,14 @@
+ STATIC_URL = "static/"
+ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+ 
+-CORS_ALLOW_ALL_ORIGINS = True
++CORS_ALLOWED_ORIGINS = [
++    origin.strip()
++    for origin in os.getenv(
++        "CORS_ALLOWED_ORIGINS",
++        "http://localhost:5173,http://127.0.0.1:5173",
++    ).split(",")
++    if origin.strip()
++]
+ 
+ MAILERS = {
+     "default": {
+diff --git a/backend/dairy_core/data/loader.py b/backend/dairy_core/data/loader.py
+--- a/backend/dairy_core/data/loader.py
++++ b/backend/dairy_core/data/loader.py
+@@ -10,14 +10,15 @@
+   - a day with no valid rows is absent from the result
+   - stop order must be deterministic (same input -> same order)
+ 
+-Cafe names in the workbook are already canonical (one name per cafe),
+-so no alias table is needed here.
++Cafe names are normalized to lowercase; known workbook aliases are mapped to
++their canonical cafe name before stops are deduplicated.
+ 
+ Layering: only read_rows() touches Excel. The other functions work on
+ plain Python data, so tests need no Excel file.
+ """
+ 
+ import warnings
++import math
+ from pathlib import Path
+ 
+ from openpyxl import load_workbook
+@@ -31,6 +32,12 @@
+ COL_CAFE = "Cafe"
+ COL_KG = "Quantity (kg)"
+ 
++# Keep workbook spelling differences in one place so stop deduplication and
++# database imports use the same canonical cafe names.
++CAFE_ALIASES = {
++    "roadhouse mart": "roadhouse",
++}
++
+ 
+ def read_rows(path):
+     """Read the "Clean Data" sheet and return a list of dicts, one per row.
+@@ -38,13 +45,15 @@
+     No cleaning here: blanks stay None, names stay as typed.
+     """
+     wb = load_workbook(path, read_only=True, data_only=True)
+-    ws = wb[SHEET_NAME]
+-    rows = ws.iter_rows(values_only=True)
+-    header = next(rows)
+-    result = []
+-    for row in rows:
+-        result.append(dict(zip(header, row)))
+-    return result
++    try:
++        ws = wb[SHEET_NAME]
++        rows = ws.iter_rows(values_only=True)
++        header = next(rows, None)
++        if not header:
++            return []
++        return [dict(zip(header, row)) for row in rows]
++    finally:
++        wb.close()
+ 
+ 
+ def normalise_cafe(name):
+@@ -54,15 +63,26 @@
+     cleaned = str(name).strip().lower()      # trim + ignore case
+     if cleaned == "" or cleaned == "-":      # blank or "-" = no cafe
+         return None
+-    return cleaned
++    return CAFE_ALIASES.get(cleaned, cleaned)
++
++
++def _positive_quantity(value):
++    """Return a usable positive kg value, ignoring blank or malformed cells."""
++    try:
++        quantity = float(value)
++    except (TypeError, ValueError):
++        return None
++    if not math.isfinite(quantity) or quantity <= 0:
++        return None
++    return quantity
+ 
+ 
+ def is_valid_row(row):
+     """Return True if this row should count as a delivery."""
+-    kg = row.get(COL_KG)
+-    if kg is None or kg <= 0:
+-        return False
+-    return normalise_cafe(row.get(COL_CAFE)) is not None
++    return (
++        _positive_quantity(row.get(COL_KG)) is not None
++        and normalise_cafe(row.get(COL_CAFE)) is not None
++    )
+ 
+ 
+ def build_stops_by_day(rows):
+@@ -95,7 +115,7 @@
+         if hasattr(day, "date"):
+             day = day.date()
+         cafe = normalise_cafe(row.get(COL_CAFE))
+-        quantities.setdefault((day, cafe), float(row[COL_KG]))
++        quantities.setdefault((day, cafe), _positive_quantity(row.get(COL_KG)))
+     return quantities
+ 
+ 
+diff --git a/backend/dairy_core/routing/brute_force.py b/backend/dairy_core/routing/brute_force.py
+--- a/backend/dairy_core/routing/brute_force.py
++++ b/backend/dairy_core/routing/brute_force.py
+@@ -8,9 +8,9 @@
+ 
+ class BruteForceSolver(RouteSolver):
+     """
+-    Exact small-instance checker (capped at n <= 9 stops).
+-    Evaluates all n! permutations for an OPEN PATH starting at depot 0:
+-    0 -> s1 -> s2 -> ... -> sn (no return leg back to 0).
++    Exact small-instance checker (capped at 9 stops).
++    Evaluates all stop permutations for a round trip starting and ending at
++    depot 0.
+     """
+ 
+     def solve(self, distance_matrix: Sequence[Sequence[float]]) -> Tuple[List[int], float]:
+@@ -45,7 +45,7 @@
+             for idx in range(len(perm) - 1):
+                 total += distance_matrix[perm[idx]][perm[idx + 1]]
+             
+-            # ADD THIS: Return leg from last stop back to depot 0
++            # Return leg from the last stop back to depot 0.
+             total += distance_matrix[perm[-1]][0]
+ 
+             if total < best_cost:
+diff --git a/backend/dairy_core/routing/held_karp.py b/backend/dairy_core/routing/held_karp.py
+--- a/backend/dairy_core/routing/held_karp.py
++++ b/backend/dairy_core/routing/held_karp.py
+@@ -1,6 +1,5 @@
+ from typing import List, Sequence, Tuple
+ from .base import RouteSolver, route_length
+-from .nearest_2opt import TwoOptSolver
+ 
+ 
+ class HeldKarpSolver(RouteSolver):
+@@ -11,8 +10,9 @@
+     Uses bitmasks to represent subsets of visited cafe stops:
+     - Cafe index j (1..N-1) corresponds to bit (j - 1).
+     - Subsets are filled in increasing order of subset size.
+-    - Safety guard: Capped at N <= 11 nodes (depot 0 + max 10 cafes).
+-      Falls back to 2-opt for N > 11.
++    This remains exact for every input size. Runtime and memory grow
++    exponentially, so callers should keep problem sizes within their
++    operational limits.
+     """
+ 
+     def solve(self, distance_matrix: Sequence[Sequence[float]]) -> Tuple[List[int], float]:
+@@ -32,11 +32,6 @@
+         if n_nodes == 2:
+             return [0, 1, 0], route_length(distance_matrix, [0, 1, 0])
+ 
+-        # Safety Guard: Fall back to 2-opt if n_cafes > 10 (n_nodes > 11)
+-        if n_nodes > 11:
+-            two_opt = TwoOptSolver()
+-            return two_opt.solve(distance_matrix)
+-
+         n_cafes = n_nodes - 1
+         num_subsets = 1 << n_cafes
+ 
+@@ -52,7 +47,7 @@
+         for subset_size in range(2, n_cafes + 1):
+             for mask in range(1, num_subsets):
+                 # Count set bits in mask
+-                if bin(mask).count("1") != subset_size:
++                if mask.bit_count() != subset_size:
+                     continue
+ 
+                 # Find all cafe stops j present in current subset mask
+diff --git a/backend/dairy_core/routing/nearest_neighbour.py b/backend/dairy_core/routing/nearest_neighbour.py
+--- a/backend/dairy_core/routing/nearest_neighbour.py
++++ b/backend/dairy_core/routing/nearest_neighbour.py
+@@ -4,7 +4,7 @@
+ 
+ class NearestNeighbourSolver(RouteSolver):
+     """
+-    Greedy heuristic for an open path starting at depot 0.
++    Greedy round-trip heuristic starting and ending at depot 0.
+     At each step, jumps to the closest unvisited stop.
+     Ties go to the stop with the lowest node index.
+     """
+diff --git a/backend/pytest.ini b/backend/pytest.ini
+new file mode 100644
+--- /dev/null
++++ b/backend/pytest.ini
+@@ -0,0 +1,3 @@
++[pytest]
++DJANGO_SETTINGS_MODULE = config.test_settings
++python_files = test_*.py
+diff --git a/backend/requirements-dev.txt b/backend/requirements-dev.txt
+new file mode 100644
+--- /dev/null
++++ b/backend/requirements-dev.txt
+@@ -0,0 +1,3 @@
++-r requirements.txt
++pytest>=8,<10
++pytest-django>=4.9,<5
+diff --git a/backend/tests/test_held_karp.py b/backend/tests/test_held_karp.py
+--- a/backend/tests/test_held_karp.py
++++ b/backend/tests/test_held_karp.py
+@@ -40,7 +40,7 @@
+             self.assertAlmostEqual(hk_km, brute_km, places=9)
+             self.assertAlmostEqual(hk_km, route_length(mat, hk_order), places=9)
+ 
+-    def test_fallback_above_10_cafes(self):
++    def test_solves_more_than_10_cafes(self):
+         size = 12
+         mat = [[0.0] * size for _ in range(size)]
+         for i in range(size):
+@@ -51,6 +51,7 @@
+         self.assertEqual(order[0], 0)
+         self.assertEqual(order[-1], 0)
+         self.assertEqual(len(order), 13)
++        self.assertAlmostEqual(distance, 60.0)
+ 
+     def test_small_edge_cases(self):
+         self.assertEqual(self.solver.solve([[0.0]]), ([0], 0.0))
+diff --git a/backend/tests/test_loader.py b/backend/tests/test_loader.py
+--- a/backend/tests/test_loader.py
++++ b/backend/tests/test_loader.py
+@@ -15,6 +15,11 @@
+ def test_case_and_spaces_are_one_cafe():
+     rows = [row(D1, "Fire Ice", 5), row(D1, "fire ice ", 3)]
+     assert build_stops_by_day(rows) == {D1: ["fire ice"]}
++
++
++def test_roadhouse_mart_is_roadhouse():
++    rows = [row(D1, "Roadhouse Mart", 5), row(D1, "Roadhouse", 3)]
++    assert build_stops_by_day(rows) == {D1: ["roadhouse"]}
+ 
+ 
+ def test_same_cafe_twice_same_day_is_one_stop():
+diff --git a/frontend/README.md b/frontend/README.md
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -1,16 +1,12 @@
+-# React + Vite
++# Frontend
+ 
+-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
++React and Vite client for the Dairy Route Optimizer. For full setup and API
++instructions, see the project [README](../README.md).
+ 
+-Currently, two official plugins are available:
++```bash
++npm ci
++npm run dev
++```
+ 
+-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+-
+-## React Compiler
+-
+-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+-
+-## Expanding the Oxlint configuration
+-
+-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
++The client expects the API at `http://127.0.0.1:8000/api` by default. Override
++it with `VITE_API_BASE_URL` in a local `.env.local` file when needed.
+diff --git a/frontend/package-lock.json b/frontend/package-lock.json
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -7,6 +7,9 @@
+     "": {
+       "name": "frontend",
+       "version": "0.0.0",
++      "engines": {
++        "node": ">=22.12.0"
++      },
+       "dependencies": {
+         "leaflet": "^1.9.4",
+         "react": "^19.3.1",
+diff --git a/frontend/package.json b/frontend/package.json
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -3,6 +3,9 @@
+   "private": true,
+   "version": "0.0.0",
+   "type": "module",
++  "engines": {
++    "node": ">=22.12.0"
++  },
+   "scripts": {
+     "dev": "vite",
+     "build": "vite build",
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -13,6 +13,7 @@
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
++  gap: 18px;
+   border-bottom: 1px solid #e4e9e5;
+ }
+ 
+@@ -45,6 +46,29 @@
+   letter-spacing: 0.12em;
+ }
+ 
++.primary-nav {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++}
++
++.primary-nav button {
++  padding: 9px 12px;
++  border: 0;
++  border-radius: 8px;
++  color: #536a60;
++  background: transparent;
++  font-size: 12px;
++  font-weight: 650;
++  cursor: pointer;
++}
++
++.primary-nav button:hover,
++.primary-nav button.active {
++  color: #145f50;
++  background: #eaf4ef;
++}
++
+ .intro {
+   padding: 45px 0 28px;
+ }
+@@ -144,6 +168,87 @@
+ .date-controls button:disabled {
+   cursor: not-allowed;
+   opacity: 0.55;
++}
++
++.upload-form {
++  width: min(520px, 100%);
++}
++
++.upload-form > label {
++  display: block;
++  margin-bottom: 7px;
++  color: #50665d;
++  font-size: 12px;
++  font-weight: 650;
++}
++
++.upload-controls {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++}
++
++.upload-controls input {
++  min-width: 0;
++  flex: 1;
++  color: #536a60;
++  font-size: 12px;
++}
++
++.upload-controls button {
++  min-height: 42px;
++  padding: 0 17px;
++  border: 0;
++  border-radius: 9px;
++  color: #fff;
++  background: #167d68;
++  font-size: 13px;
++  font-weight: 700;
++  cursor: pointer;
++}
++
++.upload-controls button:hover:not(:disabled) {
++  background: #116a59;
++}
++
++.upload-controls button:disabled {
++  cursor: not-allowed;
++  opacity: 0.55;
++}
++
++.success {
++  margin: 12px 0 0;
++  color: #17634e;
++  font-size: 13px;
++}
++
++.coordinate-note {
++  margin-top: 18px;
++  padding: 22px 24px;
++  border: 1px solid #dce9e2;
++  border-radius: 14px;
++  background: #f1f7f3;
++}
++
++.coordinate-note h2 {
++  margin: 5px 0 9px;
++  color: #18352d;
++  font-size: 18px;
++}
++
++.coordinate-note p:not(.eyebrow) {
++  max-width: 720px;
++  color: #5c7067;
++  font-size: 13px;
++  line-height: 1.6;
++}
++
++.coordinate-note a {
++  display: inline-block;
++  margin-top: 5px;
++  color: #116a59;
++  font-size: 13px;
++  font-weight: 700;
+ }
+ 
+ .helper-text {
+@@ -308,6 +413,30 @@
+     width: min(100% - 28px, 1120px);
+   }
+ 
++  .topbar {
++    height: auto;
++    min-height: 76px;
++    align-items: flex-start;
++    flex-direction: column;
++    justify-content: center;
++    gap: 10px;
++    padding: 12px 0;
++  }
++
++  .brand {
++    font-size: 13px;
++  }
++
++  .primary-nav {
++    gap: 0;
++    flex-wrap: wrap;
++  }
++
++  .primary-nav button {
++    padding: 8px;
++    font-size: 11px;
++  }
++
+   .intro {
+     padding-top: 32px;
+   }
+@@ -327,6 +456,11 @@
+     flex-direction: column;
+   }
+ 
++  .upload-controls {
++    align-items: stretch;
++    flex-direction: column;
++  }
++
+   .summary-row,
+   .solver-grid {
+     grid-template-columns: 1fr;
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,196 +1,365 @@
+-import { useEffect, useState } from 'react'
+-import RouteReplayMap from './components/RouteReplayMap.jsx'
+-import './App.css'
+-
+-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
++import { useEffect, useState } from "react";
++import RouteReplayMap from "./components/RouteReplayMap.jsx";
++import "./App.css";
++
++const API_BASE = (
++  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api"
++).replace(/\/+$/, "");
+ const SOLVERS = [
+-  ['held_karp', 'Held-Karp'],
+-  ['two_opt', '2-opt'],
+-  ['nearest_neighbour', 'Nearest neighbour'],
+-]
++  ["held_karp", "Held-Karp"],
++  ["two_opt", "2-opt"],
++  ["nearest_neighbour", "Nearest neighbour"],
++];
+ 
+ function App() {
+-  const [dates, setDates] = useState([])
+-  const [selectedDate, setSelectedDate] = useState('')
+-  const [plan, setPlan] = useState(null)
+-  const [selectedSolver, setSelectedSolver] = useState('held_karp')
+-  const [loadingDates, setLoadingDates] = useState(true)
+-  const [loadingPlan, setLoadingPlan] = useState(false)
+-  const [error, setError] = useState('')
++  const [dates, setDates] = useState([]);
++  const [selectedDate, setSelectedDate] = useState("");
++  const [plan, setPlan] = useState(null);
++  const [selectedSolver, setSelectedSolver] = useState("held_karp");
++  const [loadingDates, setLoadingDates] = useState(true);
++  const [loadingPlan, setLoadingPlan] = useState(false);
++  const [activePage, setActivePage] = useState("planner");
++  const [importFile, setImportFile] = useState(null);
++  const [importing, setImporting] = useState(false);
++  const [importResult, setImportResult] = useState(null);
++  const [importError, setImportError] = useState("");
++  const [error, setError] = useState("");
+ 
+   useEffect(() => {
+-    const controller = new AbortController()
++    const controller = new AbortController();
+     fetch(`${API_BASE}/dates/`, { signal: controller.signal })
+       .then(async (response) => {
+-        const data = await response.json()
+-        if (!response.ok) throw new Error(data.error || 'Could not load delivery dates.')
+-        return data
++        const data = await response.json();
++        if (!response.ok)
++          throw new Error(data.error || "Could not load delivery dates.");
++        return data;
+       })
+       .then((data) => {
+-        const availableDates = Array.isArray(data.dates) ? data.dates : []
+-        setDates(availableDates)
+-        setSelectedDate((currentDate) => currentDate || availableDates[0] || '')
++        const availableDates = Array.isArray(data.dates) ? data.dates : [];
++        setDates(availableDates);
++        setSelectedDate(
++          (currentDate) => currentDate || availableDates[0] || "",
++        );
+       })
+       .catch((fetchError) => {
+-        if (fetchError.name !== 'AbortError') setError(fetchError.message)
++        if (fetchError.name !== "AbortError") setError(fetchError.message);
+       })
+       .finally(() => {
+-        if (!controller.signal.aborted) setLoadingDates(false)
+-      })
+-
+-    return () => controller.abort()
+-  }, [])
++        if (!controller.signal.aborted) setLoadingDates(false);
++      });
++
++    return () => controller.abort();
++  }, []);
+ 
+   async function handlePlanRoute(event) {
+-    event.preventDefault()
++    event.preventDefault();
+     if (!selectedDate) {
+-      setError('Choose a delivery date first.')
+-      return
++      setError("Choose a delivery date first.");
++      return;
+     }
+ 
+-    setLoadingPlan(true)
+-    setError('')
+-    setPlan(null)
++    setLoadingPlan(true);
++    setError("");
++    setPlan(null);
+     try {
+       const response = await fetch(`${API_BASE}/routes/plan/`, {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ date: selectedDate }),
+-      })
+-      const data = await response.json()
+-      if (!response.ok) throw new Error(data.error || 'Could not plan this route.')
+-      setPlan(data)
++      });
++      const data = await response.json();
++      if (!response.ok)
++        throw new Error(data.error || "Could not plan this route.");
++      setPlan(data);
+     } catch (fetchError) {
+-      setError(fetchError.message)
++      setError(fetchError.message);
+     } finally {
+-      setLoadingPlan(false)
++      setLoadingPlan(false);
+     }
+   }
+ 
+-  const activeSolver = plan?.solvers?.[selectedSolver]
++  async function handleImport(event) {
++    event.preventDefault();
++    if (!importFile) {
++      setImportError("Choose an Excel workbook first.");
++      return;
++    }
++
++    setImporting(true);
++    setImportError("");
++    setImportResult(null);
++    try {
++      const formData = new FormData();
++      formData.append("file", importFile);
++      const response = await fetch(`${API_BASE}/import/`, {
++        method: "POST",
++        body: formData,
++      });
++      const data = await response.json();
++      if (!response.ok)
++        throw new Error(data.error || "Could not import this workbook.");
++      setImportResult(data);
++
++      const datesResponse = await fetch(`${API_BASE}/dates/`);
++      const datesData = await datesResponse.json();
++      if (!datesResponse.ok) {
++        throw new Error(
++          datesData.error ||
++            "Workbook imported, but delivery dates could not be refreshed.",
++        );
++      }
++      const availableDates = Array.isArray(datesData.dates)
++        ? datesData.dates
++        : [];
++      setDates(availableDates);
++      setSelectedDate((currentDate) => currentDate || availableDates[0] || "");
++    } catch (importRequestError) {
++      setImportError(importRequestError.message);
++    } finally {
++      setImporting(false);
++    }
++  }
++
++  const activeSolver = plan?.solvers?.[selectedSolver];
++  const adminCafeUrl = `${API_BASE.replace(/\/api\/?$/i, "")}/admin/api/cafe/`;
+ 
+   return (
+     <main className="app-shell">
+       <header className="topbar">
+         <a className="brand" href="/" aria-label="Dairy Route Optimizer home">
+-          <span className="brand-mark" aria-hidden="true">D</span>
++          <span className="brand-mark" aria-hidden="true">
++            D
++          </span>
+           <span>Dairy Route Optimizer</span>
+         </a>
+-        <span className="topbar-note">DELIVERY PLANNING</span>
++        <nav className="primary-nav" aria-label="Main navigation">
++          <button
++            type="button"
++            className={activePage === "data" ? "active" : ""}
++            aria-current={activePage === "data" ? "page" : undefined}
++            onClick={() => setActivePage("data")}
++          >
++            Data
++          </button>
++          <button
++            type="button"
++            className={activePage === "planner" ? "active" : ""}
++            aria-current={activePage === "planner" ? "page" : undefined}
++            onClick={() => setActivePage("planner")}
++          >
++            Route Planner
++          </button>
++        </nav>
+       </header>
+ 
+-      <section className="intro">
+-        <p className="eyebrow">ROUTE WORKSPACE</p>
+-        <h1>Plan a better delivery day.</h1>
+-        <p className="intro-copy">
+-          Compare route strategies and view the selected drive across your delivery stops.
+-        </p>
+-      </section>
+-
+-      <section className="planner-card" aria-labelledby="planner-title">
+-        <div>
+-          <p className="eyebrow">DELIVERY DATE</p>
+-          <h2 id="planner-title">Choose the day to plan</h2>
+-        </div>
+-        <form className="date-form" onSubmit={handlePlanRoute}>
+-          <label htmlFor="delivery-date">Date</label>
+-          <div className="date-controls">
+-            <input
+-              id="delivery-date"
+-              type="date"
+-              value={selectedDate}
+-              onChange={(event) => setSelectedDate(event.target.value)}
+-              aria-describedby="dates-help"
+-            />
+-            <button type="submit" disabled={loadingPlan || !selectedDate}>
+-              {loadingPlan ? 'Planning…' : 'Plan route'}
+-            </button>
+-          </div>
+-          <p id="dates-help" className="helper-text">
+-            {loadingDates
+-              ? 'Loading dates from the backend…'
+-              : dates.length > 0
+-                ? `${dates.length} delivery ${dates.length === 1 ? 'date' : 'dates'} available`
+-                : 'No imported delivery dates yet. Enter a date after uploading your workbook.'}
+-          </p>
+-        </form>
+-      </section>
+-
+-      {error && <p className="alert" role="alert">{error}</p>}
+-
+-      {plan && (
++      {activePage === "planner" ? (
+         <>
+-          <section className="summary-row" aria-label="Route summary">
+-            <article className="summary-card">
+-              <span>DELIVERY DATE</span>
+-              <strong>{plan.date}</strong>
+-            </article>
+-            <article className="summary-card">
+-              <span>ACTIVE STOPS</span>
+-              <strong>{plan.n_stops}</strong>
+-            </article>
+-            <article className="summary-card">
+-              <span>HELD-KARP SAVING</span>
+-              <strong>{Number(plan.saving_km).toFixed(2)} km</strong>
+-            </article>
+-          </section>
+-
+-          <section className="results-section" aria-labelledby="results-title">
+-            <div className="section-heading">
+-              <div>
+-                <p className="eyebrow">COMPARE STRATEGIES</p>
+-                <h2 id="results-title">Route results</h2>
++          <section className="intro">
++            <p className="eyebrow">ROUTE WORKSPACE</p>
++            <h1>Plan a better delivery day.</h1>
++            <p className="intro-copy">
++              Compare route strategies and view the selected drive across your
++              delivery stops.
++            </p>
++          </section>
++
++          <section className="planner-card" aria-labelledby="planner-title">
++            <div>
++              <p className="eyebrow">DELIVERY DATE</p>
++              <h2 id="planner-title">Choose the day to plan</h2>
++            </div>
++            <form className="date-form" onSubmit={handlePlanRoute}>
++              <label htmlFor="delivery-date">Date</label>
++              <div className="date-controls">
++                <input
++                  id="delivery-date"
++                  type="date"
++                  value={selectedDate}
++                  onChange={(event) => setSelectedDate(event.target.value)}
++                  aria-describedby="dates-help"
++                />
++                <button type="submit" disabled={loadingPlan || !selectedDate}>
++                  {loadingPlan ? "Planning…" : "Plan route"}
++                </button>
+               </div>
+-              <label className="solver-picker">
+-                Show on map
+-                <select
+-                  value={selectedSolver}
+-                  onChange={(event) => setSelectedSolver(event.target.value)}
+-                >
+-                  {SOLVERS.map(([key, label]) => (
+-                    <option key={key} value={key}>{label}</option>
+-                  ))}
+-                </select>
+-              </label>
++              <p id="dates-help" className="helper-text">
++                {loadingDates
++                  ? "Loading dates from the backend…"
++                  : dates.length > 0
++                    ? `${dates.length} delivery ${dates.length === 1 ? "date" : "dates"} available`
++                    : "No imported delivery dates yet. Enter a date after uploading your workbook."}
++              </p>
++            </form>
++          </section>
++
++          {error && (
++            <p className="alert" role="alert">
++              {error}
++            </p>
++          )}
++
++          {plan && (
++            <>
++              <section className="summary-row" aria-label="Route summary">
++                <article className="summary-card">
++                  <span>DELIVERY DATE</span>
++                  <strong>{plan.date}</strong>
++                </article>
++                <article className="summary-card">
++                  <span>ACTIVE STOPS</span>
++                  <strong>{plan.n_stops}</strong>
++                </article>
++                <article className="summary-card">
++                  <span>HELD-KARP SAVING</span>
++                  <strong>{Number(plan.saving_km).toFixed(2)} km</strong>
++                </article>
++              </section>
++
++              <section
++                className="results-section"
++                aria-labelledby="results-title"
++              >
++                <div className="section-heading">
++                  <div>
++                    <p className="eyebrow">COMPARE STRATEGIES</p>
++                    <h2 id="results-title">Route results</h2>
++                  </div>
++                  <label className="solver-picker">
++                    Show on map
++                    <select
++                      value={selectedSolver}
++                      onChange={(event) =>
++                        setSelectedSolver(event.target.value)
++                      }
++                    >
++                      {SOLVERS.map(([key, label]) => (
++                        <option key={key} value={key}>
++                          {label}
++                        </option>
++                      ))}
++                    </select>
++                  </label>
++                </div>
++
++                <div className="solver-grid">
++                  {SOLVERS.map(([key, label]) => {
++                    const result = plan.solvers?.[key];
++                    if (!result) return null;
++                    return (
++                      <button
++                        className={`solver-card ${selectedSolver === key ? "selected" : ""}`}
++                        key={key}
++                        type="button"
++                        aria-pressed={selectedSolver === key}
++                        onClick={() => setSelectedSolver(key)}
++                      >
++                        <span>{label}</span>
++                        <strong>{Number(result.distance).toFixed(2)} km</strong>
++                        <small>
++                          Fuel estimate: {Number(result.fuel_cost).toFixed(2)}
++                        </small>
++                      </button>
++                    );
++                  })}
++                </div>
++
++                <div className="map-heading">
++                  <div>
++                    <p className="eyebrow">ROAD VIEW</p>
++                    <h2>
++                      {SOLVERS.find(([key]) => key === selectedSolver)?.[1]}{" "}
++                      route
++                    </h2>
++                  </div>
++                  <span className="map-distance">
++                    {activeSolver
++                      ? `${Number(activeSolver.distance).toFixed(2)} km`
++                      : ""}
++                  </span>
++                </div>
++                <RouteReplayMap
++                  nodes={plan.nodes}
++                  routeOrder={activeSolver?.order || []}
++                />
++              </section>
++            </>
++          )}
++        </>
++      ) : (
++        <>
++          <section className="intro">
++            <p className="eyebrow">DELIVERY DATA</p>
++            <h1>Import a delivery workbook.</h1>
++            <p className="intro-copy">
++              Load the Clean Data sheet to make delivery dates available to the
++              route planner.
++            </p>
++          </section>
++
++          <section
++            className="planner-card data-panel"
++            aria-labelledby="data-title"
++          >
++            <div>
++              <p className="eyebrow">EXCEL WORKBOOK</p>
++              <h2 id="data-title">Import delivery history</h2>
++              <p className="helper-text">
++                Choose an .xlsx file with a “Clean Data” sheet.
++              </p>
+             </div>
+-
+-            <div className="solver-grid">
+-              {SOLVERS.map(([key, label]) => {
+-                const result = plan.solvers?.[key]
+-                if (!result) return null
+-                return (
+-                  <button
+-                    className={`solver-card ${selectedSolver === key ? 'selected' : ''}`}
+-                    key={key}
+-                    type="button"
+-                    aria-pressed={selectedSolver === key}
+-                    onClick={() => setSelectedSolver(key)}
+-                  >
+-                    <span>{label}</span>
+-                    <strong>{Number(result.distance).toFixed(2)} km</strong>
+-                    <small>Fuel estimate: {Number(result.fuel_cost).toFixed(2)}</small>
+-                  </button>
+-                )
+-              })}
+-            </div>
+-
+-            <div className="map-heading">
+-              <div>
+-                <p className="eyebrow">ROAD VIEW</p>
+-                <h2>{SOLVERS.find(([key]) => key === selectedSolver)?.[1]} route</h2>
++            <form className="upload-form" onSubmit={handleImport}>
++              <label htmlFor="workbook-file">Workbook</label>
++              <div className="upload-controls">
++                <input
++                  id="workbook-file"
++                  type="file"
++                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
++                  onChange={(event) =>
++                    setImportFile(event.target.files?.[0] || null)
++                  }
++                />
++                <button type="submit" disabled={importing || !importFile}>
++                  {importing ? "Importing…" : "Import workbook"}
++                </button>
+               </div>
+-              <span className="map-distance">
+-                {activeSolver ? `${Number(activeSolver.distance).toFixed(2)} km` : ''}
+-              </span>
+-            </div>
+-            <RouteReplayMap nodes={plan.nodes} routeOrder={activeSolver?.order || []} />
++              {importError && (
++                <p className="alert" role="alert">
++                  {importError}
++                </p>
++              )}
++              {importResult && (
++                <p className="success" role="status">
++                  Import complete. {importResult.cafes} cafes and{" "}
++                  {importResult.stops} stops are in the database.
++                </p>
++              )}
++            </form>
++          </section>
++
++          <section
++            className="coordinate-note"
++            aria-labelledby="coordinates-title"
++          >
++            <p className="eyebrow">LOCATION SETUP</p>
++            <h2 id="coordinates-title">Add cafe coordinates before planning</h2>
++            <p>
++              The workbook contains delivery history but no GPS coordinates.
++              After importing, enter each cafe’s latitude and longitude in the
++              protected Django admin; route planning will report which cafes
++              still need coordinates.
++            </p>
++            <a href={adminCafeUrl} target="_blank" rel="noreferrer">
++              Open cafe coordinate settings
++            </a>
+           </section>
+         </>
+       )}
+ 
+-      <footer className="footer-note">Route distances are estimates; road directions come from OSRM.</footer>
++      <footer className="footer-note">
++        Route distances are estimates; road directions come from OSRM.
++      </footer>
+     </main>
+-  )
++  );
+ }
+ 
+-export default App
++export default App;

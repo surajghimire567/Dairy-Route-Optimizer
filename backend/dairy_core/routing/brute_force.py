@@ -8,9 +8,9 @@ MAX_BRUTE_FORCE_STOPS = 9
 
 class BruteForceSolver(RouteSolver):
     """
-    Exact small-instance checker (capped at n <= 9 stops).
-    Evaluates all n! permutations for an OPEN PATH starting at depot 0:
-    0 -> s1 -> s2 -> ... -> sn (no return leg back to 0).
+    Exact small-instance checker (capped at 9 stops).
+    Evaluates all stop permutations for a round trip starting and ending at
+    depot 0.
     """
 
     def solve(self, distance_matrix: Sequence[Sequence[float]]) -> Tuple[List[int], float]:
@@ -45,7 +45,7 @@ class BruteForceSolver(RouteSolver):
             for idx in range(len(perm) - 1):
                 total += distance_matrix[perm[idx]][perm[idx + 1]]
             
-            # ADD THIS: Return leg from last stop back to depot 0
+            # Return leg from the last stop back to depot 0.
             total += distance_matrix[perm[-1]][0]
 
             if total < best_cost:

@@ -10,14 +10,15 @@ Rules:
   - a day with no valid rows is absent from the result
   - stop order must be deterministic (same input -> same order)
 
-Cafe names in the workbook are already canonical (one name per cafe),
-so no alias table is needed here.
+Cafe names are normalized to lowercase; known workbook aliases are mapped to
+their canonical cafe name before stops are deduplicated.
 
 Layering: only read_rows() touches Excel. The other functions work on
 plain Python data, so tests need no Excel file.
 """
 
 import warnings
+import math
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -31,6 +32,12 @@ COL_DATE = "Date"
 COL_CAFE = "Cafe"
 COL_KG = "Quantity (kg)"
 
+# Keep workbook spelling differences in one place so stop deduplication and
+# database imports use the same canonical cafe names.
+CAFE_ALIASES = {
+    "roadhouse mart": "roadhouse",
+}
+
 
 def read_rows(path):
     """Read the "Clean Data" sheet and return a list of dicts, one per row.
@@ -38,13 +45,15 @@ def read_rows(path):
     No cleaning here: blanks stay None, names stay as typed.
     """
     wb = load_workbook(path, read_only=True, data_only=True)
-    ws = wb[SHEET_NAME]
-    rows = ws.iter_rows(values_only=True)
-    header = next(rows)
-    result = []
-    for row in rows:
-        result.append(dict(zip(header, row)))
-    return result
+    try:
+        ws = wb[SHEET_NAME]
+        rows = ws.iter_rows(values_only=True)
+        header = next(rows, None)
+        if not header:
+            return []
+        return [dict(zip(header, row)) for row in rows]
+    finally:
+        wb.close()
 
 
 def normalise_cafe(name):
@@ -54,15 +63,26 @@ def normalise_cafe(name):
     cleaned = str(name).strip().lower()      # trim + ignore case
     if cleaned == "" or cleaned == "-":      # blank or "-" = no cafe
         return None
-    return cleaned
+    return CAFE_ALIASES.get(cleaned, cleaned)
+
+
+def _positive_quantity(value):
+    """Return a usable positive kg value, ignoring blank or malformed cells."""
+    try:
+        quantity = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(quantity) or quantity <= 0:
+        return None
+    return quantity
 
 
 def is_valid_row(row):
     """Return True if this row should count as a delivery."""
-    kg = row.get(COL_KG)
-    if kg is None or kg <= 0:
-        return False
-    return normalise_cafe(row.get(COL_CAFE)) is not None
+    return (
+        _positive_quantity(row.get(COL_KG)) is not None
+        and normalise_cafe(row.get(COL_CAFE)) is not None
+    )
 
 
 def build_stops_by_day(rows):
@@ -95,7 +115,7 @@ def build_stop_quantities(rows):
         if hasattr(day, "date"):
             day = day.date()
         cafe = normalise_cafe(row.get(COL_CAFE))
-        quantities.setdefault((day, cafe), float(row[COL_KG]))
+        quantities.setdefault((day, cafe), _positive_quantity(row.get(COL_KG)))
     return quantities
 
 

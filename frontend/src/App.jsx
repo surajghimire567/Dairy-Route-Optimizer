@@ -9,6 +9,13 @@ const SOLVERS = [
   ['nearest_neighbour', 'Nearest neighbour'],
 ]
 
+function describeFetchError(fetchError) {
+  if (fetchError instanceof TypeError) {
+    return `Cannot reach the API at ${API_BASE}. Start the Django server and check the frontend API URL and backend CORS settings.`
+  }
+  return fetchError.message
+}
+
 function App() {
   const [dates, setDates] = useState([])
   const [selectedDate, setSelectedDate] = useState('')
@@ -32,7 +39,7 @@ function App() {
         setSelectedDate((currentDate) => currentDate || availableDates[0] || '')
       })
       .catch((fetchError) => {
-        if (fetchError.name !== 'AbortError') setError(fetchError.message)
+        if (fetchError.name !== 'AbortError') setError(describeFetchError(fetchError))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingDates(false)
@@ -61,7 +68,7 @@ function App() {
       if (!response.ok) throw new Error(data.error || 'Could not plan this route.')
       setPlan(data)
     } catch (fetchError) {
-      setError(fetchError.message)
+      setError(describeFetchError(fetchError))
     } finally {
       setLoadingPlan(false)
     }
