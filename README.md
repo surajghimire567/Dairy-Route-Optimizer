@@ -2,8 +2,9 @@
 
 Django REST API and React route planner for dairy deliveries. The delivery
 workbook stays on the backend at `backend/data/cafe_data.xlsx`; the React app
-gets delivery dates and route results through the API. There is no workbook
-upload screen in the frontend.
+gets delivery dates, cafe choices, and route results through the API. The
+frontend has separate future-planning and past-replay modes; it does not upload
+the workbook.
 
 ## Requirements
 
@@ -35,10 +36,14 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-If the Supabase database is already migrated, you do not need to migrate again.
-If `python manage.py migrate --plan` lists every migration, stop and check that
-the active database name and host are the intended Supabase database before
-running any migration.
+This release adds a route-plan schema migration for saved actual and planned
+sequences. First confirm `python manage.py migrate --plan` points at the
+intended Supabase database. If it lists every migration, stop and fix the
+connection. If it lists only the new API migration, run:
+
+```bash
+python manage.py migrate
+```
 
 Import the backend workbook into the configured database:
 
@@ -72,6 +77,12 @@ Open the Vite address shown in the terminal, usually
 `frontend/.env.local` and set `VITE_API_BASE_URL` to the API's base URL,
 including `/api`.
 
+For future planning, select active cafes, arrange your own sequence, compare
+it with the algorithms, and save the selected route as the plan. For past
+replay, the app includes every cafe with a stop on that date, even if it is now
+dormant. Enter the actual stop order and save it to compare that route with
+the algorithm results.
+
 For a deployed frontend, set `VITE_API_BASE_URL` to the public HTTPS API URL,
 and set the backend's `CORS_ALLOWED_ORIGINS` to the exact frontend origin.
 When `DEBUG=true`, CORS is open for local development by default; turn `DEBUG`
@@ -86,8 +97,10 @@ coordinates instead of guessing them.
 
 ## API
 
-- `GET /api/dates/` — dates with active delivery stops
+- `GET /api/dates/` — dates with delivery history, including dormant cafes
+- `GET /api/cafes/` — cafe IDs, locations, and active status
 - `POST /api/routes/plan/` — JSON body such as `{"date":"2026-01-01"}`
+- `POST /api/routes/save/` — save a selected planned or actual stop order
 - `/admin/` — manage cafes and their coordinates
 
 The distance matrix uses GPS straight-line distance adjusted by a road factor;
