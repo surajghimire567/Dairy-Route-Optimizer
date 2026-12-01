@@ -1,0 +1,256 @@
+From ebd7c4572754ca3749d165714cb5742832e0d6f8 Mon Sep 17 00:00:00 2001
+From: Notion AI <notion-ai@example.invalid>
+Date: Tue, 1 Dec 2026 15:02:56 +0000
+Subject: [PATCH] Phase 2: compare actual replay and Held-Karp on one map
+
+---
+ frontend/src/App.css                         | 59 +++++++++++++
+ frontend/src/App.jsx                         | 41 +++++----
+ frontend/src/components/ReplayComparison.jsx | 92 ++++++++++++++++++++
+ 3 files changed, 176 insertions(+), 16 deletions(-)
+ create mode 100644 frontend/src/components/ReplayComparison.jsx
+
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index e5f001d..ccd03c5 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -256,6 +256,65 @@
+   margin: 27px 0 12px;
+ }
+ 
++.replay-map-heading {
++  flex-wrap: wrap;
++  gap: 10px;
++}
++
++.replay-map-toggle {
++  flex-wrap: wrap;
++}
++
++.replay-map-toggle button:disabled {
++  opacity: 0.5;
++  cursor: not-allowed;
++}
++
++.replay-difference {
++  gap: 10px;
++  border: 1px solid #e1e8e3;
++  border-radius: 12px;
++  background: #fff;
++}
++
++.replay-difference h3,
++.replay-sequence-heading {
++  margin: 0;
++  color: #18352d;
++  font-size: 14px;
++}
++
++.replay-difference dl {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
++  gap: 12px;
++  margin: 0;
++}
++
++.replay-difference dt {
++  color: #39574b;
++  font-size: 12px;
++}
++
++.replay-difference dd {
++  margin: 2px 0 0;
++  color: #18352d;
++  font-size: 16px;
++  font-weight: 700;
++}
++
++.replay-difference .helper-text {
++  margin: 0;
++}
++
++.replay-map-note {
++  margin: 10px 0 8px;
++}
++
++.replay-sequence-heading {
++  margin-top: 18px;
++}
++
+ .map-distance {
+   color: #167d68;
+   font-size: 14px;
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 58ff630..f2cc2d4 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useMemo, useState } from 'react'
++import ReplayComparison from './components/ReplayComparison.jsx'
+ import RouteReplayMap from './components/RouteReplayMap.jsx'
+ import './App.css'
+ 
+@@ -432,7 +433,7 @@ function App() {
+                 <h2 id="results-title">{mode === 'planning' ? 'Choose the route to use' : 'Your route vs. the algorithms'}</h2>
+               </div>
+               <label className="solver-picker">
+-                Show on map
++                {mode === 'planning' ? 'Show on map' : 'Route to inspect or save'}
+                 <select value={selectedSolver} onChange={(event) => setSelectedSolver(event.target.value)}>
+                   <option value="manual">Your entered order</option>
+                   {plan.saved_route && <option value="saved_route">{mode === 'planning' ? 'Saved plan' : 'Saved actual route'}</option>}
+@@ -480,22 +481,30 @@ function App() {
+               })}
+             </div>
+ 
+-            <div className="map-heading">
+-              <div>
+-                <p className="eyebrow">ROAD VIEW</p>
+-                <h2>{displayedRouteLabel}</h2>
+-              </div>
+-              <span className="map-distance">
+-                {activeSolver && !(selectedSolver === 'manual' && manualDirty)
+-                  ? `${Number(activeSolver.distance).toFixed(2)} km`
+-                  : 'Update order to refresh distance'}
+-              </span>
+-            </div>
+-
+-            {activeSolver && (
+-              <RouteReplayMap nodes={plan.nodes} routes={mapRoutes} />
++            {mode === 'replay' ? (
++              <ReplayComparison key={plan.date} nodes={nodes} savedRoute={plan.saved_route}
++                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty}
++              />
++            ) : (
++              <>
++                <div className="map-heading">
++                  <div>
++                    <p className="eyebrow">ROAD VIEW</p>
++                    <h2>{displayedRouteLabel}</h2>
++                  </div>
++                  <span className="map-distance">
++                    {activeSolver && !(selectedSolver === 'manual' && manualDirty)
++                      ? `${Number(activeSolver.distance).toFixed(2)} km`
++                      : 'Update order to refresh distance'}
++                  </span>
++                </div>
++                {activeSolver && <RouteReplayMap nodes={nodes} routes={mapRoutes} />}
++              </>
+             )}
+ 
++            {mode === 'replay' && (
++              <h3 className="replay-sequence-heading">Stop sequence · {displayedRouteLabel}</h3>
++            )}
+             <ol className="route-stepper" aria-label="Route sequence">
+               <li className="depot-step"><span>S</span><strong>Start · Dairy</strong></li>
+               {displayedCafeOrder.map((cafeId, index) => (
+@@ -508,7 +517,7 @@ function App() {
+               <p className="helper-text">
+                 {mode === 'planning'
+                   ? 'Save the selected algorithm or your own stop order as the plan for this date.'
+-                  : 'Save your entered sequence as the actual route for this replay date.'}
++                  : 'Save the selected sequence as the actual route for this date. The map toggle does not change what you save.'}
+               </p>
+               <button className="primary-button" type="button" disabled={savingRoute || (selectedSolver === 'manual' && manualDirty)} onClick={handleSaveRoute}>
+                 {savingRoute ? 'Saving…' : mode === 'planning' ? 'Save selected route as plan' : 'Save route as actual'}
+diff --git a/frontend/src/components/ReplayComparison.jsx b/frontend/src/components/ReplayComparison.jsx
+new file mode 100644
+index 0000000..9879fc3
+--- /dev/null
++++ b/frontend/src/components/ReplayComparison.jsx
+@@ -0,0 +1,92 @@
++import { useMemo, useState } from 'react'
++import RouteReplayMap from './RouteReplayMap.jsx'
++
++const VIEWS = [['mine', 'Mine'], ['optimized', 'Optimized'], ['both', 'Both']]
++
++const km = (value) => Number.isFinite(value) ? `${value.toFixed(2)} km` : '—'
++const difference = (mine, other) => Number.isFinite(mine) && Number.isFinite(other) ? mine - other : NaN
++const signed = (value, decimals = 2) => {
++  if (!Number.isFinite(value)) return '—'
++  const rounded = Number(value.toFixed(decimals))
++  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(decimals)}`
++}
++
++function ReplayDifference({ mine, optimized }) {
++  const mineKm = mine?.distance
++  const optimizedKm = optimized?.distance
++  const extraKm = difference(mineKm, optimizedKm)
++  const extraPercent = optimizedKm > 0 ? extraKm / optimizedKm * 100 : NaN
++  const fuelDifference = difference(mine?.fuel_cost, optimized?.fuel_cost)
++
++  return (
++    <div className="summary-card replay-difference">
++      <h3>Route difference</h3>
++      <dl>
++        <div><dt>You</dt><dd>{km(mineKm)}</dd></div>
++        <div><dt>Optimized</dt><dd>{km(optimizedKm)}</dd></div>
++        <div><dt>{extraKm < 0 ? 'Distance difference' : 'Extra distance'}</dt>
++          <dd>
++            {Number.isFinite(extraKm) ? `${signed(extraKm)} km` : '—'}
++            {Number.isFinite(extraPercent) && ` (${signed(extraPercent, 1)}%)`}
++          </dd>
++        </div>
++        <div><dt>Est. fuel cost difference</dt><dd>{Number.isFinite(fuelDifference) ? `≈ ${signed(fuelDifference)}` : '—'}</dd></div>
++      </dl>
++      <p className="helper-text">
++        Differences are your route minus Held–Karp. Distances are straight-line estimates, not road distances.
++      </p>
++    </div>
++  )
++}
++
++export default function ReplayComparison({ nodes, savedRoute, manualRoute, optimizedRoute, manualDirty }) {
++  const [view, setView] = useState('both')
++  const mine = savedRoute ?? manualRoute
++  const mineOrder = mine?.order
++  const optimizedOrder = optimizedRoute?.order
++  const mineLabel = savedRoute ? 'Mine · Saved actual' : 'Mine · Entered order'
++
++  const routes = useMemo(() => {
++    const mineLayer = mineOrder?.length > 1
++      ? { id: 'mine', order: mineOrder, color: '#c4560d', dashed: true, label: mineLabel }
++      : null
++    const optimizedLayer = optimizedOrder?.length > 1
++      ? { id: 'optimized', order: optimizedOrder, color: '#167d68', label: 'Optimized · Held–Karp' }
++      : null
++    if (view === 'mine' && mineLayer) return [mineLayer]
++    if (view === 'optimized' && optimizedLayer) return [optimizedLayer]
++    return [mineLayer, optimizedLayer].filter(Boolean)
++  }, [mineOrder, mineLabel, optimizedOrder, view])
++
++  const isUnavailable = (id) => (id === 'mine' && !(mineOrder?.length > 1))
++    || (id === 'optimized' && !(optimizedOrder?.length > 1))
++  const currentView = isUnavailable(view) ? 'both' : view
++
++  return (
++    <section aria-labelledby="replay-map-title">
++      <div className="map-heading replay-map-heading">
++        <div>
++          <p className="eyebrow">ROAD VIEW</p>
++          <h2 id="replay-map-title">Your route vs. Held–Karp</h2>
++        </div>
++        <div className="mode-tabs replay-map-toggle" role="group" aria-label="Show routes on map">
++          {VIEWS.map(([id, label]) => (
++            <button key={id} type="button" className={currentView === id ? 'selected' : ''}
++              aria-pressed={currentView === id}
++              disabled={isUnavailable(id)}
++              onClick={() => setView(id)}>{label}</button>
++          ))}
++        </div>
++      </div>
++      <ReplayDifference mine={mine} optimized={optimizedRoute} />
++      <p className="helper-text replay-map-note">
++        {savedRoute
++          ? 'Mine uses the saved actual route for this date.'
++          : 'No actual route was saved for this date. Mine uses the last compared entered order.'}
++        {!savedRoute && manualDirty && ' Select “Update comparison for this order” to include your edits.'}
++        {routes.length === 2 && ' The stop numbers on the map follow Mine.'}
++      </p>
++      <RouteReplayMap nodes={nodes} routes={routes} />
++    </section>
++  )
++}
+-- 
+2.49.0
+

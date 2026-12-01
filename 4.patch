@@ -1,0 +1,1586 @@
+diff --git a/frontend/package-lock.json b/frontend/package-lock.json
+index f844375..06a3e41 100644
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -7,10 +7,9 @@
+     "": {
+       "name": "frontend",
+       "version": "0.0.0",
+-      "engines": {
+-        "node": ">=22.12.0"
+-      },
+       "dependencies": {
++        "@dnd-kit/core": "^6.3.1",
++        "@dnd-kit/sortable": "^10.0.0",
+         "leaflet": "^1.9.4",
+         "react": "^19.3.1",
+         "react-dom": "^19.3.1",
+@@ -22,6 +21,62 @@
+         "@vitejs/plugin-react": "^6.1.2",
+         "oxlint": "^1.90.0",
+         "vite": "^8.3.6"
++      },
++      "engines": {
++        "node": ">=22.12.0"
++      }
++    },
++    "node_modules/@dnd-kit/accessibility": {
++      "version": "3.1.1",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/accessibility/-/accessibility-3.1.1.tgz",
++      "integrity": "sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "react": ">=16.8.0"
++      }
++    },
++    "node_modules/@dnd-kit/core": {
++      "version": "6.3.1",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/core/-/core-6.3.1.tgz",
++      "integrity": "sha512-xkGBRQQab4RLwgXxoqETICr6S5JlogafbhNsidmrkVv2YRs5MLwpjoF2qpiGjQt8S9AoxtIV603s0GIUpY5eYQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@dnd-kit/accessibility": "^3.1.1",
++        "@dnd-kit/utilities": "^3.2.2",
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "react": ">=16.8.0",
++        "react-dom": ">=16.8.0"
++      }
++    },
++    "node_modules/@dnd-kit/sortable": {
++      "version": "10.0.0",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/sortable/-/sortable-10.0.0.tgz",
++      "integrity": "sha512-+xqhmIIzvAYMGfBYYnbKuNicfSsk4RksY2XdmJhT+HAC01nix6fHCztU68jooFiMUB01Ky3F0FyOvhG/BZrWkg==",
++      "license": "MIT",
++      "dependencies": {
++        "@dnd-kit/utilities": "^3.2.2",
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "@dnd-kit/core": "^6.3.0",
++        "react": ">=16.8.0"
++      }
++    },
++    "node_modules/@dnd-kit/utilities": {
++      "version": "3.2.2",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/utilities/-/utilities-3.2.2.tgz",
++      "integrity": "sha512-+MKAJEOfaBe5SmV6t34p80MMKhjvUz0vRrvVJbPT0WElzaOJ/1xs+D+KDv+tD/NE5ujfrChEcshd4fLn0wpiqg==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "react": ">=16.8.0"
+       }
+     },
+     "node_modules/@oxc-project/types": {
+@@ -1216,6 +1271,12 @@
+         "url": "https://github.com/sponsors/SuperchupuDev"
+       }
+     },
++    "node_modules/tslib": {
++      "version": "2.9.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
++      "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
++      "license": "0BSD"
++    },
+     "node_modules/vite": {
+       "version": "8.3.6",
+       "resolved": "https://registry.npmjs.org/vite/-/vite-8.3.6.tgz",
+diff --git a/frontend/package.json b/frontend/package.json
+index 74d80c2..cfdcc86 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -13,6 +13,8 @@
+     "preview": "vite preview"
+   },
+   "dependencies": {
++    "@dnd-kit/core": "^6.3.1",
++    "@dnd-kit/sortable": "^10.0.0",
+     "leaflet": "^1.9.4",
+     "react": "^19.3.1",
+     "react-dom": "^19.3.1",
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index ab0b3bd..7d88484 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -731,3 +731,232 @@
+     justify-content: flex-start;
+   }
+ }
++
++/* Phase 4 polish */
++.best-badge {
++  border-radius: 999px;
++  padding: 3px 7px;
++  color: #7a4b06;
++  background: #fff0c7;
++}
++
++.stop-selection-buttons {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 6px;
++}
++
++.stop-selection-buttons .secondary-button {
++  margin-top: 0;
++}
++
++.sequence-name {
++  min-width: 0;
++  flex: 1;
++}
++
++.sequence-list li {
++  position: relative;
++}
++
++.sequence-actions .drag-handle {
++  color: #61766c;
++  cursor: grab;
++  touch-action: none;
++}
++
++.sequence-actions .drag-handle:active {
++  cursor: grabbing;
++}
++
++.sequence-actions button:focus-visible,
++.secondary-button:focus-visible,
++.primary-button:focus-visible,
++.solver-card:focus-visible {
++  outline: 3px solid #71b9a2;
++  outline-offset: 2px;
++}
++
++.distance-chart {
++  margin: 16px 0 4px;
++  padding: 15px 17px;
++  border: 1px solid #e2e9e4;
++  border-radius: 12px;
++  background: #fbfdfb;
++}
++
++.distance-chart figcaption {
++  margin-bottom: 12px;
++  color: #39574b;
++  font-size: 12px;
++  font-weight: 750;
++}
++
++.distance-chart figcaption span {
++  margin-left: 5px;
++  color: #7a8b83;
++  font-size: 10px;
++  font-weight: 500;
++}
++
++.distance-chart ul {
++  display: grid;
++  gap: 8px;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++
++.distance-chart li {
++  display: grid;
++  grid-template-columns: minmax(120px, 190px) minmax(40px, 1fr) 76px;
++  align-items: center;
++  gap: 10px;
++  color: #4a6156;
++  font-size: 11px;
++}
++
++.distance-chart li strong {
++  color: #18352d;
++  font-size: 11px;
++  text-align: right;
++}
++
++.distance-bar-track {
++  height: 9px;
++  overflow: hidden;
++  border-radius: 99px;
++  background: #e8efea;
++}
++
++.distance-bar-track i {
++  display: block;
++  height: 100%;
++  border-radius: inherit;
++  background: linear-gradient(90deg, #68b69d, #167d68);
++}
++
++.results-loading {
++  display: grid;
++  gap: 16px;
++  margin-top: 22px;
++}
++
++.skeleton-card-grid {
++  display: grid;
++  grid-template-columns: repeat(3, minmax(0, 1fr));
++  gap: 12px;
++}
++
++.skeleton-card,
++.skeleton-map {
++  overflow: hidden;
++  border: 1px solid #e2e9e4;
++  border-radius: 14px;
++  background: #fff;
++}
++
++.skeleton-card {
++  display: grid;
++  gap: 11px;
++  padding: 17px;
++}
++
++.skeleton-card i,
++.skeleton-map i {
++  display: block;
++  border-radius: 7px;
++  background: linear-gradient(90deg, #edf2ee 25%, #f7f9f7 42%, #edf2ee 65%);
++  background-size: 300% 100%;
++  animation: skeleton-shimmer 1.5s ease-in-out infinite;
++}
++
++.skeleton-card i:nth-child(1) { width: 56%; height: 11px; }
++.skeleton-card i:nth-child(2) { width: 72%; height: 22px; }
++.skeleton-card i:nth-child(3) { width: 42%; height: 10px; }
++
++.skeleton-map {
++  position: relative;
++  display: grid;
++  height: 440px;
++  place-items: center;
++  background-color: #eff5f1;
++  background-image: linear-gradient(25deg, transparent 48%, #e1ebe4 49%, #e1ebe4 51%, transparent 52%), linear-gradient(145deg, transparent 43%, #e1ebe4 44%, #e1ebe4 46%, transparent 47%);
++  background-size: 180px 140px, 230px 190px;
++}
++
++.skeleton-map i {
++  position: absolute;
++  width: 34%;
++  height: 8px;
++  border-radius: 99px;
++  background: #c4dfd4;
++  animation: none;
++  transform: rotate(-22deg);
++}
++
++.skeleton-map i:nth-child(1) { top: 32%; left: 22%; width: 27%; }
++.skeleton-map i:nth-child(2) { top: 49%; left: 39%; width: 31%; transform: rotate(31deg); }
++.skeleton-map i:nth-child(3) { top: 65%; left: 27%; width: 24%; transform: rotate(-42deg); }
++
++.visually-hidden {
++  position: absolute;
++  width: 1px;
++  height: 1px;
++  overflow: hidden;
++  clip: rect(0, 0, 0, 0);
++  white-space: nowrap;
++  clip-path: inset(50%);
++}
++
++.map-loading {
++  display: flex;
++  align-items: center;
++  gap: 7px;
++}
++
++.map-loading i {
++  width: 8px;
++  height: 8px;
++  border-radius: 50%;
++  background: #167d68;
++  animation: loading-pulse 1s ease-in-out infinite alternate;
++}
++
++.map-fallback {
++  color: #72551d;
++}
++
++@keyframes skeleton-shimmer {
++  to { background-position: -150% 0; }
++}
++
++@keyframes loading-pulse {
++  to { opacity: 0.3; }
++}
++
++@media (max-width: 700px) {
++  .skeleton-card-grid {
++    grid-template-columns: 1fr;
++  }
++
++  .skeleton-card:nth-child(n + 2) {
++    display: none;
++  }
++
++  .skeleton-map {
++    height: 360px;
++  }
++
++  .distance-chart li {
++    grid-template-columns: minmax(92px, 1fr) minmax(35px, 1.2fr) 68px;
++    gap: 7px;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .skeleton-card i,
++  .map-loading i {
++    animation: none;
++  }
++}
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 68f92a0..6f9a1cb 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,9 +1,15 @@
+-import { useEffect, useMemo, useRef, useState } from 'react'
++import { useEffect, useMemo, useState } from 'react'
+ import ReplayComparison from './components/ReplayComparison.jsx'
+-import RouteReplayMap from './components/RouteReplayMap.jsx'
++import PlanningForm from './components/PlanningForm.jsx'
++import ReplaySequence from './components/ReplaySequence.jsx'
++import RouteLoadingSkeletons from './components/RouteLoadingSkeletons.jsx'
++import RouteMap from './components/RouteMap.jsx'
++import RouteStepper from './components/RouteStepper.jsx'
++import RouteSummary from './components/RouteSummary.jsx'
++import SolverCards from './components/SolverCards.jsx'
++import useRoutePlan from './hooks/useRoutePlan.js'
+ import './App.css'
+ 
+-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
+ const EMPTY_ARRAY = Object.freeze([])
+ const TODAY = localDateString(new Date())
+ const SOLVERS = [
+@@ -26,38 +32,16 @@ function calendarDate(value) {
+ function latestSameWeekday(dates, selectedDate) {
+   const weekday = calendarDate(selectedDate).getUTCDay()
+   return dates.reduce((latest, date) => (
+-    date < selectedDate && date > latest && calendarDate(date).getUTCDay() === weekday
+-      ? date
+-      : latest
++    date < selectedDate && date > latest && calendarDate(date).getUTCDay() === weekday ? date : latest
+   ), '')
+ }
+ 
+-const weekdayLabel = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' })
+-const shortWeekdayLabel = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
+-
+-function describeFetchError(fetchError) {
+-  if (fetchError instanceof TypeError) {
+-    return `Cannot reach the API at ${API_BASE}. Start Django and check the API URL and CORS settings.`
+-  }
+-  return fetchError.message
+-}
+-
+-async function requestJson(path, options = {}) {
+-  const response = await fetch(`${API_BASE}${path}`, options)
+-  let data
+-  try {
+-    data = await response.json()
+-  } catch {
+-    throw new Error(`The API returned an unreadable response (${response.status}).`)
+-  }
+-  if (!response.ok) throw new Error(data.error || `API request failed (${response.status}).`)
+-  return data
+-}
+-
+ function App() {
++  const {
++    dates, cafes, plan, loadingData, loadingPlan, savingRoute, error, message,
++    clearPlan, clearFeedback, loadSuggestedCafeIds, compareRoutes, saveRoute,
++  } = useRoutePlan()
+   const [mode, setMode] = useState('planning')
+-  const [dates, setDates] = useState([])
+-  const [cafes, setCafes] = useState([])
+   const [selectedDate, setSelectedDate] = useState(() => {
+     const tomorrow = new Date()
+     tomorrow.setDate(tomorrow.getDate() + 1)
+@@ -66,24 +50,15 @@ function App() {
+   const [cafeOverride, setCafeOverride] = useState(null)
+   const [beforeSuggestion, setBeforeSuggestion] = useState(EMPTY_ARRAY)
+   const [suggestionResult, setSuggestionResult] = useState(null)
+-  const suggestionCache = useRef(new Map())
+   const [customOrder, setCustomOrder] = useState(false)
+-  const [manualCafeOrder, setManualCafeOrder] = useState([])
+-  const [plan, setPlan] = useState(null)
++  const [manualCafeOrder, setManualCafeOrder] = useState(EMPTY_ARRAY)
+   const [selectedSolver, setSelectedSolver] = useState('held_karp')
+-  const [loadingData, setLoadingData] = useState(true)
+-  const [loadingPlan, setLoadingPlan] = useState(false)
+-  const [savingRoute, setSavingRoute] = useState(false)
+   const [manualDirty, setManualDirty] = useState(false)
+-  const [message, setMessage] = useState('')
+-  const [error, setError] = useState('')
+ 
+   const activeCafes = useMemo(() => cafes.filter((cafe) => cafe.is_active), [cafes])
+   const cafeById = useMemo(() => new Map(cafes.map((cafe) => [cafe.id, cafe])), [cafes])
+-
+-  const suggestionDate = mode === 'planning' && selectedDate
+-    ? latestSameWeekday(dates, selectedDate)
+-    : ''
++  const labelForCafe = (id) => cafeById.get(id)?.name || `Cafe ${id}`
++  const suggestionDate = mode === 'planning' && selectedDate ? latestSameWeekday(dates, selectedDate) : ''
+   const suggestion = suggestionDate && suggestionResult?.date === suggestionDate ? suggestionResult : null
+   const suggestedCafeIds = useMemo(() => (
+     suggestion?.ids?.filter((id) => cafeById.get(id)?.is_active) ?? EMPTY_ARRAY
+@@ -93,56 +68,21 @@ function App() {
+   const busy = loadingPlan || savingRoute
+ 
+   useEffect(() => {
+-    if (!suggestionDate) return
++    if (!suggestionDate) return undefined
+     let cancelled = false
+-    const cache = suggestionCache.current
+-    if (!cache.has(suggestionDate)) {
+-      const pending = requestJson('/routes/plan/', {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify({ date: suggestionDate, mode: 'replay' }),
+-      }).then(({ nodes }) => [...new Set(nodes.map((node) => node.cafe_id).filter((id) => id != null))])
+-        .catch((fetchError) => {
+-          cache.delete(suggestionDate)
+-          throw fetchError
+-        })
+-      cache.set(suggestionDate, pending)
+-    }
+-    cache.get(suggestionDate)
++    loadSuggestedCafeIds(suggestionDate)
+       .then((ids) => {
+         if (!cancelled) setSuggestionResult({ date: suggestionDate, ids })
+       })
+       .catch((fetchError) => {
+-        if (!cancelled) setSuggestionResult({ date: suggestionDate, error: describeFetchError(fetchError) })
++        if (!cancelled) setSuggestionResult({ date: suggestionDate, error: fetchError.message })
+       })
+     return () => { cancelled = true }
+-  }, [suggestionDate])
+-
+-  useEffect(() => {
+-    let cancelled = false
+-    Promise.all([requestJson('/dates/'), requestJson('/cafes/')])
+-      .then(([dateData, cafeData]) => {
+-        if (cancelled) return
+-        const availableDates = Array.isArray(dateData.dates) ? dateData.dates : []
+-        setDates(availableDates)
+-        setCafes(Array.isArray(cafeData.cafes) ? cafeData.cafes : [])
+-      })
+-      .catch((fetchError) => {
+-        if (!cancelled) setError(describeFetchError(fetchError))
+-      })
+-      .finally(() => {
+-        if (!cancelled) setLoadingData(false)
+-      })
+-    return () => {
+-      cancelled = true
+-    }
+-  }, [])
++  }, [suggestionDate, loadSuggestedCafeIds])
+ 
+   function resetRouteInputs(date) {
+     setSelectedDate(date)
+-    setPlan(null)
+-    setError('')
+-    setMessage('')
++    clearPlan()
+     setCafeOverride(null)
+     setBeforeSuggestion(EMPTY_ARRAY)
+     setCustomOrder(false)
+@@ -163,9 +103,7 @@ function App() {
+   }
+ 
+   function invalidatePlan() {
+-    setPlan(null)
+-    setError('')
+-    setMessage('')
++    clearPlan()
+     setManualDirty(false)
+   }
+ 
+@@ -173,7 +111,7 @@ function App() {
+     const toggle = (ids) => checked ? [...ids, cafeId] : ids.filter((id) => id !== cafeId)
+     const next = toggle(selectedCafeIds)
+     setCafeOverride(next)
+-    if (customOrder) setManualCafeOrder(toggle)
++    if (customOrder) setManualCafeOrder(toggle(manualCafeOrder))
+     if (next.length === 0) setCustomOrder(false)
+     invalidatePlan()
+   }
+@@ -203,110 +141,63 @@ function App() {
+     if (mode === 'planning') invalidatePlan()
+     else {
+       setManualDirty(true)
+-      setMessage('')
++      clearFeedback()
+     }
+   }
+ 
+-  async function handlePlanRoute(event) {
+-    event.preventDefault()
+-    if (busy || (mode === 'planning' && suggestionPending && cafeOverride === null)) return
+-    setError('')
+-    setMessage('')
+-    if (!selectedDate) {
+-      setError('Choose a date first.')
+-      return
+-    }
+-    if (mode === 'planning' && selectedCafeIds.length === 0) {
+-      setError('Select at least one active cafe for the future route.')
+-      return
++  function reorderCafes(nextOrder) {
++    setManualCafeOrder(nextOrder)
++    if (mode === 'planning') invalidatePlan()
++    else {
++      setManualDirty(true)
++      clearFeedback()
+     }
++  }
+ 
+-    setLoadingPlan(true)
+-    try {
+-      const body = {
+-        date: selectedDate,
+-        mode,
+-      }
+-      if ((mode === 'replay' || customOrder) && manualCafeOrder.length > 0) {
+-        body.manual_cafe_ids = manualCafeOrder
+-      }
+-      if (mode === 'planning') body.cafe_ids = selectedCafeIds
+-      const data = await requestJson('/routes/plan/', {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify(body),
+-      })
+-      setPlan(data)
+-      if (mode === 'replay' && manualCafeOrder.length === 0) {
+-        setManualCafeOrder(data.saved_route?.cafe_ids || data.manual_route.cafe_ids)
+-      }
+-      setManualDirty(false)
+-      setSelectedSolver(mode === 'planning' ? 'held_karp' : data.saved_route ? 'saved_route' : 'manual')
+-    } catch (fetchError) {
+-      setError(describeFetchError(fetchError))
+-    } finally {
+-      setLoadingPlan(false)
++  async function compareSelectedRoute(event) {
++    event?.preventDefault()
++    if (busy || (mode === 'planning' && suggestionPending && cafeOverride === null)) return
++    if (!selectedDate) return
++    if (mode === 'planning' && selectedCafeIds.length === 0) return
++    const data = await compareRoutes({
++      date: selectedDate,
++      mode,
++      cafeIds: selectedCafeIds,
++      manualCafeIds: (mode === 'replay' || customOrder) ? manualCafeOrder : EMPTY_ARRAY,
++    })
++    if (!data) return
++    if (mode === 'replay' && manualCafeOrder.length === 0) {
++      setManualCafeOrder(data.saved_route?.cafe_ids || data.manual_route.cafe_ids)
+     }
++    setManualDirty(false)
++    setSelectedSolver(mode === 'planning' ? 'held_karp' : data.saved_route ? 'saved_route' : 'manual')
+   }
+ 
+   function idsForSelectedRoute() {
+     if (selectedSolver === 'manual') return manualCafeOrder
+-    if (selectedSolver === 'saved_route') return plan?.saved_route?.cafe_ids || []
++    if (selectedSolver === 'saved_route') return plan?.saved_route?.cafe_ids || EMPTY_ARRAY
+     const result = plan?.solvers?.[selectedSolver]
+-    if (!result) return []
++    if (!result) return EMPTY_ARRAY
+     const nodeById = new Map(plan.nodes.map((node) => [node.id, node]))
+     return result.order.slice(1, -1).map((nodeId) => nodeById.get(nodeId)?.cafe_id)
+   }
+ 
+   async function handleSaveRoute() {
+     if (!plan) return
+-    const cafeIds = idsForSelectedRoute()
+-    setSavingRoute(true)
+-    setError('')
+-    setMessage('')
+-    try {
+-      const data = await requestJson('/routes/save/', {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify({
+-          date: selectedDate,
+-          route_type: mode === 'planning' ? 'planned' : 'actual',
+-          solver: selectedSolver === 'saved_route'
+-            ? plan.saved_route.solver
+-            : selectedSolver,
+-          cafe_ids: cafeIds,
+-        }),
+-      })
+-      const nodeByCafeId = new Map(
+-        plan.nodes.filter((node) => node.cafe_id).map((node) => [node.cafe_id, node.id]),
+-      )
+-      const savedOrder = [0, ...data.cafe_ids.map((id) => nodeByCafeId.get(id)), 0]
+-      setPlan((current) => ({
+-        ...current,
+-        saved_route: {
+-          ...data,
+-          order: savedOrder,
+-        },
+-      }))
+-      setSelectedSolver('saved_route')
+-      setMessage(
+-        mode === 'planning'
+-          ? 'Future route saved as the plan for this date.'
+-          : 'Your actual route sequence was saved for this date.',
+-      )
+-    } catch (saveError) {
+-      setError(describeFetchError(saveError))
+-    } finally {
+-      setSavingRoute(false)
+-    }
++    const data = await saveRoute({
++      date: selectedDate,
++      routeType: mode === 'planning' ? 'planned' : 'actual',
++      solver: selectedSolver === 'saved_route' ? plan.saved_route.solver : selectedSolver,
++      cafeIds: idsForSelectedRoute(),
++    })
++    if (data) setSelectedSolver('saved_route')
+   }
+ 
+-  const activeSolver =
+-    selectedSolver === 'manual'
+-      ? plan?.manual_route
+-      : selectedSolver === 'saved_route'
+-        ? plan?.saved_route
+-        : plan?.solvers?.[selectedSolver]
++  const activeSolver = selectedSolver === 'manual'
++    ? plan?.manual_route
++    : selectedSolver === 'saved_route'
++      ? plan?.saved_route
++      : plan?.solvers?.[selectedSolver]
+   const nodes = plan?.nodes ?? EMPTY_ARRAY
+   const solverOrder = activeSolver?.order ?? EMPTY_ARRAY
+   const savedCafeIds = plan?.saved_route?.cafe_ids ?? EMPTY_ARRAY
+@@ -343,24 +234,8 @@ function App() {
+           <span>Dairy Route Optimizer</span>
+         </a>
+         <nav className="mode-tabs" aria-label="Route mode">
+-          <button
+-            type="button"
+-            className={mode === 'planning' ? 'selected' : ''}
+-            aria-pressed={mode === 'planning'}
+-            disabled={busy}
+-            onClick={() => changeMode('planning')}
+-          >
+-            Plan future route
+-          </button>
+-          <button
+-            type="button"
+-            className={mode === 'replay' ? 'selected' : ''}
+-            aria-pressed={mode === 'replay'}
+-            disabled={busy}
+-            onClick={() => changeMode('replay')}
+-          >
+-            Past replay
+-          </button>
++          <button type="button" className={mode === 'planning' ? 'selected' : ''} aria-pressed={mode === 'planning'} disabled={busy} onClick={() => changeMode('planning')}>Plan future route</button>
++          <button type="button" className={mode === 'replay' ? 'selected' : ''} aria-pressed={mode === 'replay'} disabled={busy} onClick={() => changeMode('replay')}>Past replay</button>
+         </nav>
+       </header>
+ 
+@@ -374,164 +249,29 @@ function App() {
+         </p>
+       </section>
+ 
+-      <form className="planner-card route-input-card" onSubmit={handlePlanRoute}>
+-        <div className="date-block">
+-          <p className="eyebrow">{mode === 'planning' ? 'DELIVERY DATE' : 'HISTORICAL DATE'}</p>
+-          <h2>{mode === 'planning' ? 'When is the next delivery?' : 'Choose a day to replay'}</h2>
+-          {mode === 'planning' ? (
+-            <input
+-              type="date"
+-              min={TODAY}
+-              value={selectedDate}
+-              onChange={(event) => resetRouteInputs(event.target.value)}
+-              disabled={busy}
+-              required
+-            />
+-          ) : (
+-            <select
+-              value={selectedDate}
+-              onChange={(event) => resetRouteInputs(event.target.value)}
+-              disabled={busy || dates.length === 0}
+-              required
+-            >
+-              <option value="">Choose a delivery date</option>
+-              {dates.map((date) => <option key={date} value={date}>{date}</option>)}
+-            </select>
+-          )}
+-        </div>
+-
+-        {mode === 'planning' && (
+-          <div className="cafe-picker">
+-            <p className="eyebrow">ACTIVE CAFES</p>
+-            <h2>Select expected stops</h2>
+-            {selectedDate && !loadingData && (
+-              <div className="stop-suggestion">
+-                <p className="helper-text" role="status">
+-                  {suggestionPending ? 'Looking up last delivery stops…'
+-                    : suggestion?.error ? `Could not suggest stops. Pick stops below. ${suggestion.error}`
+-                    : !suggestion ? 'No earlier delivery on this weekday. Pick stops below.'
+-                    : `${cafeOverride === null ? 'Suggested' : 'Available'} from ${shortWeekdayLabel.format(calendarDate(suggestionDate))} ${suggestionDate} (${suggestedCafeIds.length} active stops, ${suggestion.ids.length - suggestedCafeIds.length} dormant or unavailable skipped).`}
+-                </p>
+-                {suggestedCafeIds.length > 0 && (
+-                  <>
+-                    <button className="secondary-button" type="button" disabled={busy || cafeOverride === null} onClick={() => {
+-                      setBeforeSuggestion(selectedCafeIds)
+-                      replaceStops(null, suggestedCafeIds)
+-                    }}>
+-                      Use last {weekdayLabel.format(calendarDate(suggestionDate))}&apos;s stops
+-                    </button>
+-                    {cafeOverride === null && (
+-                      <button className="secondary-button" type="button" disabled={busy} onClick={() => replaceStops(beforeSuggestion)}>
+-                        Undo suggestion
+-                      </button>
+-                    )}
+-                  </>
+-                )}
+-              </div>
+-            )}
+-            <div className="stop-selection-actions">
+-              <span>{selectedCafeIds.length} selected</span>
+-              <button className="secondary-button" type="button" disabled={busy || (!selectedCafeIds.length && (!suggestionPending || cafeOverride !== null))} onClick={() => replaceStops(EMPTY_ARRAY)}>
+-                {suggestionPending && cafeOverride === null && !selectedCafeIds.length ? 'Skip suggestion' : 'Clear stops'}
+-              </button>
+-            </div>
+-            <div className="cafe-checklist">
+-              {activeCafes.map((cafe) => (
+-                <label className="cafe-choice" key={cafe.id}>
+-                  <input
+-                    type="checkbox"
+-                    checked={selectedCafeIds.includes(cafe.id)}
+-                    disabled={busy}
+-                    onChange={(event) => toggleCafe(cafe.id, event.target.checked)}
+-                  />
+-                  <span>{cafe.name}</span>
+-                </label>
+-              ))}
+-              {!loadingData && activeCafes.length === 0 && (
+-                <p className="helper-text">No active cafes are available. Check cafe status in Django admin.</p>
+-              )}
+-            </div>
+-          </div>
+-        )}
+-
+-        {mode === 'planning' && selectedCafeIds.length > 0 && (
+-          <div className="sequence-editor">
+-            <button className="secondary-button" type="button" aria-expanded={customOrder} aria-controls="custom-visit-order" disabled={busy} onClick={toggleCustomOrder}>
+-              {customOrder ? 'Remove my custom order' : 'Set my own order (optional)'}
+-            </button>
+-            <div id="custom-visit-order" hidden={!customOrder}>
+-              <p className="helper-text">Use the arrows to set an order to compare against the optimizers. Dairy is always the start and return.</p>
+-              <ol className="sequence-list">
+-                {manualCafeOrder.map((cafeId, index) => (
+-                  <li key={cafeId}>
+-                    <span className="sequence-number">{index + 1}</span>
+-                    <span>{cafeById.get(cafeId)?.name || `Cafe ${cafeId}`}</span>
+-                    <div className="sequence-actions">
+-                      <button type="button" aria-label={`Move ${cafeById.get(cafeId)?.name} up`} disabled={busy || index === 0} onClick={() => moveCafe(cafeId, -1)}>↑</button>
+-                      <button type="button" aria-label={`Move ${cafeById.get(cafeId)?.name} down`} disabled={busy || index === manualCafeOrder.length - 1} onClick={() => moveCafe(cafeId, 1)}>↓</button>
+-                    </div>
+-                  </li>
+-                ))}
+-              </ol>
+-            </div>
+-          </div>
+-        )}
+-
+-        <button className="primary-button" type="submit" disabled={busy || loadingData || (mode === 'planning' && !selectedCafeIds.length)}>
+-          {loadingPlan ? 'Comparing routes…' : mode === 'planning' ? 'Compare future routes' : 'Replay and compare'}
+-        </button>
+-      </form>
++      <PlanningForm
++        mode={mode} dates={dates} selectedDate={selectedDate} onDateChange={resetRouteInputs} today={TODAY}
++        loadingData={loadingData} busy={busy} loadingPlan={loadingPlan} onSubmit={compareSelectedRoute}
++        activeCafes={activeCafes} selectedCafeIds={selectedCafeIds} onToggleCafe={toggleCafe}
++        suggestionDate={suggestionDate} suggestion={suggestion} suggestionPending={suggestionPending}
++        suggestedCafeIds={suggestedCafeIds} cafeOverride={cafeOverride} beforeSuggestion={beforeSuggestion}
++        setBeforeSuggestion={setBeforeSuggestion} replaceStops={replaceStops} customOrder={customOrder}
++        onToggleCustomOrder={toggleCustomOrder} manualCafeOrder={manualCafeOrder} labelForCafe={labelForCafe}
++        onMoveCafe={moveCafe} onReorderCafes={reorderCafes}
++      />
+ 
+       {error && <p className="alert" role="alert">{error}</p>}
+       {message && <p className="success-message" role="status">{message}</p>}
++      {loadingPlan && <RouteLoadingSkeletons />}
+ 
+-      {plan && (
++      {!loadingPlan && plan && (
+         <>
+           {mode === 'replay' && (
+-            <section className="sequence-editor replay-sequence">
+-              <div>
+-                <p className="eyebrow">ENTERED / ACTUAL ORDER</p>
+-                <h2>Set the route you took</h2>
+-                <p className="helper-text">All cafes with stops on this date are included, even if now dormant.</p>
+-              </div>
+-              <ol className="sequence-list">
+-                {manualCafeOrder.map((cafeId, index) => (
+-                  <li key={cafeId}>
+-                    <span className="sequence-number">{index + 1}</span>
+-                    <span>{cafeById.get(cafeId)?.name || plan.nodes.find((node) => node.cafe_id === cafeId)?.name}</span>
+-                    <div className="sequence-actions">
+-                      <button type="button" aria-label={`Move stop ${index + 1} up`} disabled={busy || index === 0} onClick={() => moveCafe(cafeId, -1)}>↑</button>
+-                      <button type="button" aria-label={`Move stop ${index + 1} down`} disabled={busy || index === manualCafeOrder.length - 1} onClick={() => moveCafe(cafeId, 1)}>↓</button>
+-                    </div>
+-                  </li>
+-                ))}
+-              </ol>
+-              <button
+-                className="secondary-button"
+-                type="button"
+-                disabled={busy || !manualDirty}
+-                onClick={() => handlePlanRoute({ preventDefault() {} })}
+-              >
+-                Update comparison for this order
+-              </button>
+-            </section>
++            <ReplaySequence manualCafeOrder={manualCafeOrder} labelForCafe={labelForCafe} busy={busy}
++              manualDirty={manualDirty} onMoveCafe={moveCafe} onReorderCafes={reorderCafes}
++              onCompare={compareSelectedRoute} />
+           )}
+-
+-          <section className="summary-row" aria-label="Route summary">
+-            <article className="summary-card">
+-              <span>DATE</span>
+-              <strong>{plan.date}</strong>
+-            </article>
+-            <article className="summary-card">
+-              <span>STOPS</span>
+-              <strong>{plan.n_stops}</strong>
+-            </article>
+-            <article className="summary-card">
+-              <span>HELD–KARP SAVING VS NEAREST</span>
+-              <strong>{Number(plan.saving_km).toFixed(2)} km</strong>
+-            </article>
+-          </section>
+-
++          <RouteSummary plan={plan} />
+           <section className="results-section" aria-labelledby="results-title">
+             <div className="section-heading">
+               <div>
+@@ -548,81 +288,28 @@ function App() {
+               </label>
+             </div>
+ 
+-            <div className="solver-grid">
+-              {showManualRoute && (
+-                <button
+-                  className={`solver-card ${selectedSolver === 'manual' ? 'selected' : ''}`}
+-                  type="button"
+-                  onClick={() => setSelectedSolver('manual')}
+-                >
+-                  <span>Your entered order</span>
+-                  <strong>{manualDirty ? 'Update order' : `${Number(plan.manual_route.distance).toFixed(2)} km`}</strong>
+-                  <small>{manualCafeOrder.length} cafes, in your sequence</small>
+-                </button>
+-              )}
+-              {plan.saved_route && (
+-                <button
+-                  className={`solver-card ${selectedSolver === 'saved_route' ? 'selected' : ''}`}
+-                  type="button"
+-                  onClick={() => setSelectedSolver('saved_route')}
+-                >
+-                  <span>{mode === 'planning' ? 'Saved plan' : 'Saved actual route'} · {plan.saved_route.solver}</span>
+-                  <strong>{Number(plan.saved_route.distance).toFixed(2)} km</strong>
+-                  <small>Previously saved for this date</small>
+-                </button>
+-              )}
+-              {SOLVERS.map(([key, label]) => {
+-                const result = plan.solvers?.[key]
+-                if (!result) return null
+-                return (
+-                  <button
+-                    className={`solver-card ${selectedSolver === key ? 'selected' : ''}`}
+-                    key={key}
+-                    type="button"
+-                    onClick={() => setSelectedSolver(key)}
+-                  >
+-                    <span className="solver-label">
+-                      {label}
+-                      {mode === 'planning' && key === 'held_karp' && <b className="recommended-badge">Recommended</b>}
+-                    </span>
+-                    <strong>{Number(result.distance).toFixed(2)} km</strong>
+-                    <small>Fuel estimate: {Number(result.fuel_cost).toFixed(2)}</small>
+-                  </button>
+-                )
+-              })}
+-            </div>
++            <SolverCards plan={plan} mode={mode} selectedSolver={selectedSolver} onSelect={setSelectedSolver}
++              showManualRoute={showManualRoute} manualCafeOrder={manualCafeOrder} manualDirty={manualDirty} />
+ 
+             {mode === 'replay' ? (
+               <ReplayComparison key={plan.date} nodes={nodes} savedRoute={plan.saved_route}
+-                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty}
+-              />
++                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty} />
+             ) : (
+               <>
+                 <div className="map-heading">
+-                  <div>
+-                    <p className="eyebrow">ROAD VIEW</p>
+-                    <h2>{displayedRouteLabel}</h2>
+-                  </div>
++                  <div><p className="eyebrow">ROAD VIEW</p><h2>{displayedRouteLabel}</h2></div>
+                   <span className="map-distance">
+                     {activeSolver && !(selectedSolver === 'manual' && manualDirty)
+-                      ? `${Number(activeSolver.distance).toFixed(2)} km`
++                      ? `${Number(activeSolver.distance).toFixed(2)} km straight-line estimate`
+                       : 'Update order to refresh distance'}
+                   </span>
+                 </div>
+-                {activeSolver && <RouteReplayMap nodes={nodes} routes={mapRoutes} />}
++                {activeSolver && <RouteMap nodes={nodes} routes={mapRoutes} />}
+               </>
+             )}
+ 
+-            {mode === 'replay' && (
+-              <h3 className="replay-sequence-heading">Stop sequence · {displayedRouteLabel}</h3>
+-            )}
+-            <ol className="route-stepper" aria-label="Route sequence">
+-              <li className="depot-step"><span>S</span><strong>Start · Dairy</strong></li>
+-              {displayedCafeOrder.map((cafeId, index) => (
+-                <li key={cafeId}><span>{index + 1}</span><strong>{cafeById.get(cafeId)?.name || plan.nodes.find((node) => node.cafe_id === cafeId)?.name}</strong></li>
+-              ))}
+-              <li className="depot-step"><span>↩</span><strong>Return · Dairy</strong></li>
+-            </ol>
++            {mode === 'replay' && <h3 className="replay-sequence-heading">Stop sequence · {displayedRouteLabel}</h3>}
++            <RouteStepper cafeIds={displayedCafeOrder} cafeById={cafeById} nodes={nodes} />
+ 
+             <div className="save-route-row">
+               <p className="helper-text">
+@@ -638,9 +325,7 @@ function App() {
+         </>
+       )}
+ 
+-      <footer className="footer-note">
+-        Route scores use GPS distance estimates; the map shows OSRM road geometry. Dairy is always the start and return.
+-      </footer>
++      <footer className="footer-note">Route scores use GPS distance estimates; the map shows OSRM road geometry. Dairy is always the start and return.</footer>
+     </main>
+   )
+ }
+diff --git a/frontend/src/components/PlanningForm.jsx b/frontend/src/components/PlanningForm.jsx
+new file mode 100644
+index 0000000..17ef6b8
+--- /dev/null
++++ b/frontend/src/components/PlanningForm.jsx
+@@ -0,0 +1,128 @@
++import StopOrderList from './StopOrderList.jsx'
++
++function calendarDate(value) {
++  return new Date(`${value}T00:00:00Z`)
++}
++
++const weekdayName = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' })
++const shortWeekdayName = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
++
++export default function PlanningForm({
++  mode,
++  dates,
++  selectedDate,
++  onDateChange,
++  today,
++  loadingData,
++  busy,
++  loadingPlan,
++  onSubmit,
++  activeCafes,
++  selectedCafeIds,
++  onToggleCafe,
++  suggestionDate,
++  suggestion,
++  suggestionPending,
++  suggestedCafeIds,
++  cafeOverride,
++  beforeSuggestion,
++  setBeforeSuggestion,
++  replaceStops,
++  customOrder,
++  onToggleCustomOrder,
++  manualCafeOrder,
++  labelForCafe,
++  onMoveCafe,
++  onReorderCafes,
++}) {
++  const message = suggestionPending
++    ? 'Looking up last delivery stops…'
++    : suggestion?.error
++      ? `Could not suggest stops. Pick stops below. ${suggestion.error}`
++      : !suggestion
++        ? 'No earlier delivery on this weekday. Pick stops below.'
++        : `${cafeOverride === null ? 'Suggested' : 'Available'} from ${shortWeekdayName.format(calendarDate(suggestionDate))} ${suggestionDate} (${suggestedCafeIds.length} active stops, ${suggestion.ids.length - suggestedCafeIds.length} dormant or unavailable skipped).`
++
++  return (
++    <form className="planner-card route-input-card" onSubmit={onSubmit}>
++      <div className="date-block">
++        <p className="eyebrow">{mode === 'planning' ? 'DELIVERY DATE' : 'HISTORICAL DATE'}</p>
++        <h2>{mode === 'planning' ? 'When is the next delivery?' : 'Choose a day to replay'}</h2>
++        {mode === 'planning' ? (
++          <input type="date" min={today} value={selectedDate} onChange={(event) => onDateChange(event.target.value)} disabled={busy} required />
++        ) : (
++          <select value={selectedDate} onChange={(event) => onDateChange(event.target.value)} disabled={busy || dates.length === 0} required>
++            <option value="">Choose a delivery date</option>
++            {dates.map((date) => <option key={date} value={date}>{date}</option>)}
++          </select>
++        )}
++      </div>
++
++      {mode === 'planning' && (
++        <div className="cafe-picker">
++          <p className="eyebrow">ACTIVE CAFES</p>
++          <h2>Select expected stops</h2>
++          {selectedDate && !loadingData && (
++            <div className="stop-suggestion">
++              <p className="helper-text" role="status">{message}</p>
++              {suggestedCafeIds.length > 0 && (
++                <>
++                  <button className="secondary-button" type="button" disabled={busy || cafeOverride === null} onClick={() => {
++                    setBeforeSuggestion(selectedCafeIds)
++                    replaceStops(null, suggestedCafeIds)
++                  }}>
++                    Use last {weekdayName.format(calendarDate(suggestionDate))}&apos;s stops
++                  </button>
++                  {cafeOverride === null && (
++                    <button className="secondary-button" type="button" disabled={busy} onClick={() => replaceStops(beforeSuggestion)}>
++                      Undo suggestion
++                    </button>
++                  )}
++                </>
++              )}
++            </div>
++          )}
++          <div className="stop-selection-actions">
++            <span>{selectedCafeIds.length} selected</span>
++            <div className="stop-selection-buttons">
++              <button className="secondary-button" type="button" disabled={busy || selectedCafeIds.length === activeCafes.length} onClick={() => replaceStops(activeCafes.map((cafe) => cafe.id))}>Select all</button>
++              <button
++                className="secondary-button"
++                type="button"
++                disabled={busy || (!selectedCafeIds.length && (!suggestionPending || cafeOverride !== null))}
++                onClick={() => replaceStops([])}
++              >
++                {suggestionPending && cafeOverride === null && !selectedCafeIds.length ? 'Skip suggestion' : 'Clear stops'}
++              </button>
++            </div>
++          </div>
++          <div className="cafe-checklist">
++            {activeCafes.map((cafe) => (
++              <label className="cafe-choice" key={cafe.id}>
++                <input type="checkbox" checked={selectedCafeIds.includes(cafe.id)} disabled={busy} onChange={(event) => onToggleCafe(cafe.id, event.target.checked)} />
++                <span>{cafe.name}</span>
++              </label>
++            ))}
++            {!loadingData && activeCafes.length === 0 && <p className="helper-text">No active cafes are available. Check cafe status in Django admin.</p>}
++          </div>
++        </div>
++      )}
++
++      {mode === 'planning' && selectedCafeIds.length > 0 && (
++        <div className="sequence-editor planning-sequence">
++          <button className="secondary-button" type="button" aria-expanded={customOrder} aria-controls="custom-visit-order" disabled={busy} onClick={onToggleCustomOrder}>
++            {customOrder ? 'Remove my custom order' : 'Set my own order (optional)'}
++          </button>
++          <div id="custom-visit-order" hidden={!customOrder}>
++            <p className="helper-text">Drag stops to reorder, or use the move buttons. Dairy is always the start and return.</p>
++            <StopOrderList items={manualCafeOrder} labelForId={labelForCafe} disabled={busy} onMove={onMoveCafe} onReorder={onReorderCafes} />
++          </div>
++        </div>
++      )}
++
++      <button className="primary-button" type="submit" disabled={busy || loadingData || (mode === 'planning' && !selectedCafeIds.length)}>
++        {loadingPlan ? 'Comparing routes…' : mode === 'planning' ? 'Compare future routes' : 'Replay and compare'}
++      </button>
++    </form>
++  )
++}
+diff --git a/frontend/src/components/ReplayComparison.jsx b/frontend/src/components/ReplayComparison.jsx
+index 9879fc3..f0179f2 100644
+--- a/frontend/src/components/ReplayComparison.jsx
++++ b/frontend/src/components/ReplayComparison.jsx
+@@ -1,5 +1,5 @@
+ import { useMemo, useState } from 'react'
+-import RouteReplayMap from './RouteReplayMap.jsx'
++import RouteMap from './RouteMap.jsx'
+ 
+ const VIEWS = [['mine', 'Mine'], ['optimized', 'Optimized'], ['both', 'Both']]
+ 
+@@ -86,7 +86,7 @@ export default function ReplayComparison({ nodes, savedRoute, manualRoute, optim
+         {!savedRoute && manualDirty && ' Select “Update comparison for this order” to include your edits.'}
+         {routes.length === 2 && ' The stop numbers on the map follow Mine.'}
+       </p>
+-      <RouteReplayMap nodes={nodes} routes={routes} />
++      <RouteMap nodes={nodes} routes={routes} />
+     </section>
+   )
+ }
+diff --git a/frontend/src/components/ReplaySequence.jsx b/frontend/src/components/ReplaySequence.jsx
+new file mode 100644
+index 0000000..3167d09
+--- /dev/null
++++ b/frontend/src/components/ReplaySequence.jsx
+@@ -0,0 +1,25 @@
++import StopOrderList from './StopOrderList.jsx'
++
++export default function ReplaySequence({
++  manualCafeOrder,
++  labelForCafe,
++  busy,
++  manualDirty,
++  onMoveCafe,
++  onReorderCafes,
++  onCompare,
++}) {
++  return (
++    <section className="sequence-editor replay-sequence">
++      <div>
++        <p className="eyebrow">ENTERED / ACTUAL ORDER</p>
++        <h2>Set the route you took</h2>
++        <p className="helper-text">All cafes with stops on this date are included, even if now dormant. Drag to reorder, or use the move buttons.</p>
++      </div>
++      <StopOrderList items={manualCafeOrder} labelForId={labelForCafe} disabled={busy} onMove={onMoveCafe} onReorder={onReorderCafes} />
++      <button className="secondary-button" type="button" disabled={busy || !manualDirty} onClick={onCompare}>
++        Update comparison for this order
++      </button>
++    </section>
++  )
++}
+diff --git a/frontend/src/components/RouteLoadingSkeletons.jsx b/frontend/src/components/RouteLoadingSkeletons.jsx
+new file mode 100644
+index 0000000..bdd652d
+--- /dev/null
++++ b/frontend/src/components/RouteLoadingSkeletons.jsx
+@@ -0,0 +1,11 @@
++export default function RouteLoadingSkeletons() {
++  return (
++    <section className="results-loading" role="status" aria-label="Comparing routes">
++      <span className="visually-hidden">Comparing routes. Results are loading.</span>
++      <div className="skeleton-card-grid" aria-hidden="true">
++        {[0, 1, 2].map((item) => <div className="skeleton-card" key={item}><i /><i /><i /></div>)}
++      </div>
++      <div className="skeleton-map" aria-hidden="true"><i /><i /><i /></div>
++    </section>
++  )
++}
+diff --git a/frontend/src/components/RouteReplayMap.jsx b/frontend/src/components/RouteMap.jsx
+similarity index 82%
+rename from frontend/src/components/RouteReplayMap.jsx
+rename to frontend/src/components/RouteMap.jsx
+index 3b43534..ed229ca 100644
+--- a/frontend/src/components/RouteReplayMap.jsx
++++ b/frontend/src/components/RouteMap.jsx
+@@ -38,6 +38,15 @@ function legColor(color, index, count) {
+   return `color-mix(in srgb, ${color}, ${tint} ${weight}%)`
+ }
+ 
++function straightLineFallback(order, nodeById) {
++  if (order.length < 2) return null
++  const orderedNodes = order.map((id) => nodeById.get(id))
++  if (orderedNodes.some((node) => !node)) return null
++  const path = orderedNodes.map((node) => [node.lat, node.lng])
++  const legs = path.slice(1).map((point, index) => ({ path: [path[index], point], distance: null }))
++  return { path, legs, fallback: true }
++}
++
+ function paintLegs({ path, legs }) {
+   const drawable = legs.filter((leg) => leg.path.length > 1)
+   // Retain the overview if the service supplies no usable step geometry at all.
+@@ -46,7 +55,7 @@ function paintLegs({ path, legs }) {
+ 
+ // routes: [{ id, order, color, dashed?, label }]. The first route numbers the markers;
+ // dashed routes draw over solid ones so both can be seen where they share a road.
+-export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY }) {
++export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY }) {
+   const cacheRef = useRef(new Map())
+   const safeNodes = useMemo(() => Array.isArray(nodes)
+     ? nodes.filter((node) => node && Number.isFinite(node.lat) && Number.isFinite(node.lng))
+@@ -56,7 +65,10 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARR
+   const results = useRoadRoutes(cacheRef, requests.map(({ key }) => key))
+   const layers = routes.flatMap((route, index) => {
+     const road = results[index].roadRoute
+-    return road?.path.length > 1 ? [{ ...route, path: road.path, legs: paintLegs(road) }] : []
++    if (road?.path.length > 1) return [{ ...route, path: road.path, legs: paintLegs(road), fallback: false }]
++    if (results[index].loading && !requests[index].error) return []
++    const fallback = straightLineFallback(route.order, nodeById)
++    return fallback ? [{ ...route, ...fallback }] : []
+   })
+   const primaryOrder = routes[0]?.order ?? EMPTY_ARRAY
+ 
+@@ -81,17 +93,21 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARR
+   }, [safeNodes, primaryOrder])
+ 
+   const loading = results.some((result) => result.loading)
++  const fallbackIds = new Set(layers.filter((route) => route.fallback).map((route) => route.id))
+   const errors = routes.flatMap((route, index) => {
++    if (fallbackIds.has(route.id)) return []
+     const error = requests[index].error || results[index].error
+     return error ? [{ id: route.id, text: routes.length > 1 ? `${route.label}: ${error}` : error }] : []
+   })
++  const hasFallback = layers.some((route) => route.fallback)
+ 
+   return (
+     <section className="map-card" aria-label="Route map">
+       <div className="map-status" aria-live="polite">
+-        {loading && <div>Loading road directions...</div>}
++        {loading && <div className="map-loading"><i aria-hidden="true" />Loading road directions…</div>}
++        {hasFallback && <div className="map-fallback">Road directions are unavailable; showing straight-line connectors. Distance calculations remain GPS estimates.</div>}
+         {errors.map(({ id, text }) => <div key={id} className="map-error">{text}</div>)}
+-        {!loading && !errors.length && layers.length > 0 && (
++        {!loading && !hasFallback && !errors.length && layers.length > 0 && (
+           <span>Road geometry from OSRM. Each route darkens from start to finish.</span>
+         )}
+       </div>
+diff --git a/frontend/src/components/RouteStepper.jsx b/frontend/src/components/RouteStepper.jsx
+new file mode 100644
+index 0000000..1a918fa
+--- /dev/null
++++ b/frontend/src/components/RouteStepper.jsx
+@@ -0,0 +1,12 @@
++export default function RouteStepper({ cafeIds, cafeById, nodes }) {
++  const nodeByCafeId = new Map(nodes.filter((node) => node.cafe_id != null).map((node) => [node.cafe_id, node]))
++  return (
++    <ol className="route-stepper" aria-label="Route sequence">
++      <li className="depot-step"><span>S</span><strong>Start · Dairy</strong></li>
++      {cafeIds.map((cafeId, index) => (
++        <li key={cafeId}><span>{index + 1}</span><strong>{cafeById.get(cafeId)?.name || nodeByCafeId.get(cafeId)?.name || `Cafe ${cafeId}`}</strong></li>
++      ))}
++      <li className="depot-step"><span>↩</span><strong>Return · Dairy</strong></li>
++    </ol>
++  )
++}
+diff --git a/frontend/src/components/RouteSummary.jsx b/frontend/src/components/RouteSummary.jsx
+new file mode 100644
+index 0000000..0742335
+--- /dev/null
++++ b/frontend/src/components/RouteSummary.jsx
+@@ -0,0 +1,9 @@
++export default function RouteSummary({ plan }) {
++  return (
++    <section className="summary-row" aria-label="Route summary">
++      <article className="summary-card"><span>DATE</span><strong>{plan.date}</strong></article>
++      <article className="summary-card"><span>STOPS</span><strong>{plan.n_stops}</strong></article>
++      <article className="summary-card"><span>HELD–KARP SAVING VS NEAREST</span><strong>{Number(plan.saving_km).toFixed(2)} km</strong></article>
++    </section>
++  )
++}
+diff --git a/frontend/src/components/SolverCards.jsx b/frontend/src/components/SolverCards.jsx
+new file mode 100644
+index 0000000..0ff6c7e
+--- /dev/null
++++ b/frontend/src/components/SolverCards.jsx
+@@ -0,0 +1,82 @@
++const SOLVERS = [
++  ['held_karp', 'Held–Karp'],
++  ['two_opt', '2-opt'],
++  ['nearest_neighbour', 'Nearest neighbour'],
++]
++
++function distanceValue(route) {
++  const value = Number(route?.distance)
++  return Number.isFinite(value) ? value : null
++}
++
++function DistanceChart({ routes }) {
++  const measured = routes.filter((item) => distanceValue(item.route) != null)
++  if (measured.length < 2) return null
++  const longest = Math.max(...measured.map((item) => distanceValue(item.route)), 0.01)
++  return (
++    <figure className="distance-chart" aria-labelledby="distance-chart-title">
++      <figcaption id="distance-chart-title">Route distance comparison <span>straight-line estimates</span></figcaption>
++      <ul>
++        {measured.map((item) => {
++          const distance = distanceValue(item.route)
++          return (
++            <li key={item.id}>
++              <span>{item.label}</span>
++              <div className="distance-bar-track" aria-hidden="true"><i style={{ width: `${Math.max(3, distance / longest * 100)}%` }} /></div>
++              <strong>{distance.toFixed(2)} km</strong>
++            </li>
++          )
++        })}
++      </ul>
++    </figure>
++  )
++}
++
++export default function SolverCards({ plan, mode, selectedSolver, onSelect, showManualRoute, manualCafeOrder, manualDirty }) {
++  const solvers = SOLVERS
++    .map(([key, label]) => ({ id: key, label, route: plan.solvers?.[key] }))
++    .filter(({ route }) => route)
++  const bestDistance = Math.min(...solvers.map(({ route }) => distanceValue(route)).filter((value) => value != null))
++  const chartRoutes = []
++  if (showManualRoute && !manualDirty && plan.manual_route) {
++    chartRoutes.push({ id: 'manual', label: 'Your entered order', route: plan.manual_route })
++  }
++  if (plan.saved_route) chartRoutes.push({ id: 'saved_route', label: mode === 'planning' ? 'Saved plan' : 'Saved actual', route: plan.saved_route })
++  chartRoutes.push(...solvers)
++
++  return (
++    <>
++      <div className="solver-grid">
++        {showManualRoute && (
++          <button className={`solver-card ${selectedSolver === 'manual' ? 'selected' : ''}`} type="button" onClick={() => onSelect('manual')}>
++            <span>Your entered order</span>
++            <strong>{manualDirty ? 'Update order' : `${Number(plan.manual_route.distance).toFixed(2)} km`}</strong>
++            <small>{manualCafeOrder.length} cafes, in your sequence</small>
++          </button>
++        )}
++        {plan.saved_route && (
++          <button className={`solver-card ${selectedSolver === 'saved_route' ? 'selected' : ''}`} type="button" onClick={() => onSelect('saved_route')}>
++            <span>{mode === 'planning' ? 'Saved plan' : 'Saved actual route'} · {plan.saved_route.solver}</span>
++            <strong>{Number(plan.saved_route.distance).toFixed(2)} km</strong>
++            <small>Previously saved for this date</small>
++          </button>
++        )}
++        {solvers.map(({ id, label, route }) => {
++          const distance = distanceValue(route)
++          return (
++            <button className={`solver-card ${selectedSolver === id ? 'selected' : ''}`} key={id} type="button" onClick={() => onSelect(id)}>
++              <span className="solver-label">
++                {label}
++                {mode === 'planning' && id === 'held_karp' && <b className="recommended-badge">Recommended</b>}
++                {distance != null && distance === bestDistance && <b className="best-badge">Best</b>}
++              </span>
++              <strong>{distance == null ? '—' : `${distance.toFixed(2)} km`}</strong>
++              <small>Fuel estimate: {Number(route.fuel_cost).toFixed(2)}</small>
++            </button>
++          )
++        })}
++      </div>
++      <DistanceChart routes={chartRoutes} />
++    </>
++  )
++}
+diff --git a/frontend/src/components/StopOrderList.jsx b/frontend/src/components/StopOrderList.jsx
+new file mode 100644
+index 0000000..f52a61a
+--- /dev/null
++++ b/frontend/src/components/StopOrderList.jsx
+@@ -0,0 +1,71 @@
++import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
++import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
++
++function SortableStop({ cafeId, index, itemCount, label, disabled, onMove }) {
++  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
++    id: String(cafeId),
++    disabled,
++  })
++  const style = {
++    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
++    transition,
++    opacity: isDragging ? 0.55 : 1,
++    zIndex: isDragging ? 1 : undefined,
++  }
++
++  return (
++    <li ref={setNodeRef} style={style}>
++      <span className="sequence-number">{index + 1}</span>
++      <span className="sequence-name">{label}</span>
++      <div className="sequence-actions">
++        <button
++          className="drag-handle"
++          type="button"
++          aria-label={`Drag to reorder ${label}`}
++          title="Drag to reorder"
++          disabled={disabled}
++          {...attributes}
++          {...listeners}
++        >⠿</button>
++        <button type="button" aria-label={`Move ${label} up`} disabled={disabled || index === 0} onClick={() => onMove(cafeId, -1)}>↑</button>
++        <button type="button" aria-label={`Move ${label} down`} disabled={disabled || index === itemCount - 1} onClick={() => onMove(cafeId, 1)}>↓</button>
++      </div>
++    </li>
++  )
++}
++
++export default function StopOrderList({ items, labelForId, disabled, onMove, onReorder }) {
++  const sensors = useSensors(
++    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
++    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
++  )
++  const itemIds = items.map(String)
++
++  function handleDragEnd({ active, over }) {
++    if (!over || active.id === over.id) return
++    const oldIndex = itemIds.indexOf(String(active.id))
++    const newIndex = itemIds.indexOf(String(over.id))
++    if (oldIndex < 0 || newIndex < 0) return
++    onReorder(arrayMove(items, oldIndex, newIndex))
++  }
++
++  return (
++    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
++      <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
++        <ol className="sequence-list">
++          {items.map((cafeId, index) => (
++            <SortableStop
++              key={cafeId}
++              cafeId={cafeId}
++              index={index}
++              itemCount={items.length}
++              label={labelForId(cafeId)}
++              disabled={disabled}
++              onMove={onMove}
++            />
++          ))}
++        </ol>
++      </SortableContext>
++    </DndContext>
++  )
++}
+diff --git a/frontend/src/hooks/useRoutePlan.js b/frontend/src/hooks/useRoutePlan.js
+new file mode 100644
+index 0000000..fe89204
+--- /dev/null
++++ b/frontend/src/hooks/useRoutePlan.js
+@@ -0,0 +1,134 @@
++import { useCallback, useEffect, useRef, useState } from 'react'
++
++const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
++
++function describeFetchError(error) {
++  return error instanceof TypeError
++    ? `Cannot reach the API at ${API_BASE}. Start Django and check the API URL and CORS settings.`
++    : error.message
++}
++
++async function requestJson(path, options = {}) {
++  const response = await fetch(`${API_BASE}${path}`, options)
++  let data
++  try {
++    data = await response.json()
++  } catch {
++    throw new Error(`The API returned an unreadable response (${response.status}).`)
++  }
++  if (!response.ok) throw new Error(data.error || `API request failed (${response.status}).`)
++  return data
++}
++
++export default function useRoutePlan() {
++  const [dates, setDates] = useState([])
++  const [cafes, setCafes] = useState([])
++  const [plan, setPlan] = useState(null)
++  const [loadingData, setLoadingData] = useState(true)
++  const [loadingPlan, setLoadingPlan] = useState(false)
++  const [savingRoute, setSavingRoute] = useState(false)
++  const [error, setError] = useState('')
++  const [message, setMessage] = useState('')
++  const suggestionCache = useRef(new Map())
++
++  useEffect(() => {
++    let cancelled = false
++    Promise.all([requestJson('/dates/'), requestJson('/cafes/')])
++      .then(([dateData, cafeData]) => {
++        if (cancelled) return
++        setDates(Array.isArray(dateData.dates) ? dateData.dates : [])
++        setCafes(Array.isArray(cafeData.cafes) ? cafeData.cafes : [])
++      })
++      .catch((fetchError) => {
++        if (!cancelled) setError(describeFetchError(fetchError))
++      })
++      .finally(() => {
++        if (!cancelled) setLoadingData(false)
++      })
++    return () => { cancelled = true }
++  }, [])
++
++  const clearFeedback = useCallback(() => {
++    setError('')
++    setMessage('')
++  }, [])
++
++  const clearPlan = useCallback(() => {
++    setPlan(null)
++    clearFeedback()
++  }, [clearFeedback])
++
++  const loadSuggestedCafeIds = useCallback((date) => {
++    const cache = suggestionCache.current
++    if (!cache.has(date)) {
++      const pending = requestJson('/routes/plan/', {
++        method: 'POST',
++        headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({ date, mode: 'replay' }),
++      }).then(({ nodes }) => [...new Set((nodes || []).map((node) => node.cafe_id).filter((id) => id != null))])
++        .catch((fetchError) => {
++          cache.delete(date)
++          throw new Error(describeFetchError(fetchError))
++        })
++      cache.set(date, pending)
++    }
++    return cache.get(date)
++  }, [])
++
++  const compareRoutes = useCallback(async ({ date, mode, cafeIds, manualCafeIds }) => {
++    setLoadingPlan(true)
++    clearFeedback()
++    const body = { date, mode }
++    if (manualCafeIds?.length) body.manual_cafe_ids = manualCafeIds
++    if (mode === 'planning') body.cafe_ids = cafeIds
++    try {
++      const data = await requestJson('/routes/plan/', {
++        method: 'POST',
++        headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify(body),
++      })
++      setPlan(data)
++      return data
++    } catch (fetchError) {
++      setError(describeFetchError(fetchError))
++      return null
++    } finally {
++      setLoadingPlan(false)
++    }
++  }, [clearFeedback])
++
++  const saveRoute = useCallback(async ({ date, routeType, solver, cafeIds }) => {
++    if (!plan) return null
++    setSavingRoute(true)
++    clearFeedback()
++    try {
++      const data = await requestJson('/routes/save/', {
++        method: 'POST',
++        headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({ date, route_type: routeType, solver, cafe_ids: cafeIds }),
++      })
++      const nodeByCafeId = new Map(
++        plan.nodes.filter((node) => node.cafe_id).map((node) => [node.cafe_id, node.id]),
++      )
++      const savedOrder = [0, ...data.cafe_ids.map((id) => nodeByCafeId.get(id)), 0]
++      setPlan((current) => ({
++        ...current,
++        saved_route: { ...data, order: savedOrder },
++      }))
++      setMessage(routeType === 'planned'
++        ? 'Future route saved as the plan for this date.'
++        : 'Your actual route sequence was saved for this date.')
++      return data
++    } catch (saveError) {
++      setError(describeFetchError(saveError))
++      return null
++    } finally {
++      setSavingRoute(false)
++    }
++  }, [clearFeedback, plan])
++
++  return {
++    dates, cafes, plan, loadingData, loadingPlan, savingRoute, error, message,
++    clearPlan, clearFeedback, loadSuggestedCafeIds, compareRoutes, saveRoute,
++  }
++}

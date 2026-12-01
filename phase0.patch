@@ -1,0 +1,271 @@
+From b9010eaa11a14c28eb9d6407a8c421c0bf45833b Mon Sep 17 00:00:00 2001
+From: Notion AI <notion-ai@example.invalid>
+Date: Tue, 1 Dec 2026 14:52:33 +0000
+Subject: [PATCH] Phase 0: stabilize and cache road route requests
+
+---
+ frontend/src/App.jsx                       | 33 ++++-----
+ frontend/src/components/RouteReplayMap.jsx | 83 ++++++++--------------
+ frontend/src/hooks/useRoadRoute.js         | 83 ++++++++++++++++++++++
+ 3 files changed, 127 insertions(+), 72 deletions(-)
+ create mode 100644 frontend/src/hooks/useRoadRoute.js
+
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 4cb99fd..3f6af30 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -3,6 +3,7 @@ import RouteReplayMap from './components/RouteReplayMap.jsx'
+ import './App.css'
+ 
+ const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
++const EMPTY_ARRAY = Object.freeze([])
+ const TODAY = localDateString(new Date())
+ const SOLVERS = [
+   ['held_karp', 'Held–Karp'],
+@@ -231,24 +232,20 @@ function App() {
+       : selectedSolver === 'saved_route'
+         ? plan?.saved_route
+         : plan?.solvers?.[selectedSolver]
+-  const nodeIdByCafeId = new Map(
+-    (plan?.nodes || []).filter((node) => node.cafe_id).map((node) => [node.cafe_id, node.id]),
+-  )
+-  const manualMapOrder = [
+-    0,
+-    ...manualCafeOrder.map((cafeId) => nodeIdByCafeId.get(cafeId)).filter(Boolean),
+-    0,
+-  ]
+-  const displayedOrder = selectedSolver === 'manual' ? manualMapOrder : activeSolver?.order || []
+-  const displayedCafeOrder =
+-    selectedSolver === 'manual'
+-      ? manualCafeOrder
+-      : selectedSolver === 'saved_route'
+-        ? plan?.saved_route?.cafe_ids || []
+-        : (activeSolver?.order || [])
+-            .slice(1, -1)
+-            .map((nodeId) => plan?.nodes.find((node) => node.id === nodeId)?.cafe_id)
+-            .filter(Boolean)
++  const nodes = plan?.nodes ?? EMPTY_ARRAY
++  const solverOrder = activeSolver?.order ?? EMPTY_ARRAY
++  const savedCafeIds = plan?.saved_route?.cafe_ids ?? EMPTY_ARRAY
++  const displayedOrder = useMemo(() => {
++    if (selectedSolver !== 'manual') return solverOrder
++    const nodeIdByCafeId = new Map(nodes.map((node) => [node.cafe_id, node.id]))
++    return [0, ...manualCafeOrder.map((cafeId) => nodeIdByCafeId.get(cafeId)).filter(Boolean), 0]
++  }, [selectedSolver, solverOrder, nodes, manualCafeOrder])
++  const displayedCafeOrder = useMemo(() => {
++    if (selectedSolver === 'manual') return manualCafeOrder
++    if (selectedSolver === 'saved_route') return savedCafeIds
++    const cafeIdByNode = new Map(nodes.map((node) => [node.id, node.cafe_id]))
++    return solverOrder.slice(1, -1).map((nodeId) => cafeIdByNode.get(nodeId)).filter(Boolean)
++  }, [selectedSolver, manualCafeOrder, savedCafeIds, nodes, solverOrder])
+   const routeTypeLabel = mode === 'planning' ? 'PLANNED ROUTE' : 'PAST REPLAY'
+ 
+   return (
+diff --git a/frontend/src/components/RouteReplayMap.jsx b/frontend/src/components/RouteReplayMap.jsx
+index 3cdad7e..94c1bb3 100644
+--- a/frontend/src/components/RouteReplayMap.jsx
++++ b/frontend/src/components/RouteReplayMap.jsx
+@@ -1,7 +1,8 @@
+-import { useEffect, useMemo, useState } from 'react'
++import { useEffect, useMemo, useRef } from 'react'
+ import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
+ import L from 'leaflet'
+ import 'leaflet/dist/leaflet.css'
++import useRoadRoute from '../hooks/useRoadRoute.js'
+ 
+ const EMPTY_ARRAY = Object.freeze([])
+ const DEPOT_COORDS = [27.7172, 85.324]
+@@ -26,9 +27,7 @@ function FitMapToNodes({ nodes }) {
+ }
+ 
+ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY_ARRAY }) {
+-  const [roadPath, setRoadPath] = useState(EMPTY_ARRAY)
+-  const [loadingMap, setLoadingMap] = useState(false)
+-  const [mapError, setMapError] = useState('')
++  const cacheRef = useRef(new Map())
+   const safeNodes = Array.isArray(nodes) ? nodes : EMPTY_ARRAY
+   const safeRouteOrder = Array.isArray(routeOrder) ? routeOrder : EMPTY_ARRAY
+ 
+@@ -60,41 +59,23 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY
+       ? 'The selected route contains a location that is not on the map.'
+       : ''
+ 
+-  useEffect(() => {
+-    if (safeNodes.length === 0 || safeRouteOrder.length < 2 || !validRoute) return undefined
+-
+-    const controller = new AbortController()
+-    const coordinateString = orderedNodes
+-      .map((node) => `${node.lng},${node.lat}`)
+-      .join(';')
+-    const url = `https://router.project-osrm.org/route/v1/driving/${coordinateString}?overview=full&geometries=geojson`
+-
+-    async function loadRoadPath() {
+-      await Promise.resolve()
+-      if (controller.signal.aborted) return
+-      setLoadingMap(true)
+-      setMapError('')
+-      setRoadPath(EMPTY_ARRAY)
+-      try {
+-        const response = await fetch(url, { signal: controller.signal })
+-        if (!response.ok) throw new Error('Road directions are unavailable right now.')
+-        const data = await response.json()
+-        const route = data.routes?.[0]
+-        if (data.code !== 'Ok' || !route?.geometry?.coordinates) {
+-          throw new Error('No driving route was found for these locations.')
+-        }
+-        setRoadPath(route.geometry.coordinates.map(([lng, lat]) => [lat, lng]))
+-      } catch (error) {
+-        if (error.name !== 'AbortError') setMapError(error.message)
+-      } finally {
+-        if (!controller.signal.aborted) setLoadingMap(false)
+-      }
+-    }
+-
+-    loadRoadPath()
+-
+-    return () => controller.abort()
+-  }, [orderedNodes, safeNodes.length, safeRouteOrder.length, validRoute])
++  const routeKey = safeRouteOrder.join(',')
++  const coordinateString = validRoute && safeRouteOrder.length > 1
++    ? orderedNodes.map((node) => `${node.lng},${node.lat}`).join(';')
++    : ''
++  const { loading: loadingMap, error: mapError, roadRoute } = useRoadRoute(
++    cacheRef, routeKey, coordinateString,
++  )
++  const roadPath = roadRoute?.path ?? EMPTY_ARRAY
++  const markerIcons = useMemo(() => new Map(safeNodes.map(({ id }) => {
++    const isDepot = id === 0
++    return [id, L.divIcon({
++      className: 'route-marker-wrapper',
++      html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : stopNumbers.get(id) ?? '•'}</span>`,
++      iconSize: isDepot ? [42, 42] : [34, 34],
++      iconAnchor: isDepot ? [21, 21] : [17, 17],
++    })]
++  })), [safeNodes, stopNumbers])
+ 
+   const visibleError = routeError || mapError
+ 
+@@ -116,22 +97,16 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY
+         {safeNodes.map((node) => {
+           const isDepot = node.id === 0
+           const stopNumber = stopNumbers.get(node.id)
+-          const icon = L.divIcon({
+-            className: 'route-marker-wrapper',
+-            html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : stopNumber ?? '•'}</span>`,
+-            iconSize: isDepot ? [42, 42] : [34, 34],
+-            iconAnchor: isDepot ? [21, 21] : [17, 17],
+-          })
+           return (
+-          <Marker key={node.id} position={[node.lat, node.lng]} icon={icon}>
+-            <Popup>
+-              {isDepot ? (
+-                <strong>START / RETURN · Dairy Depot</strong>
+-              ) : (
+-                <strong>Stop {stopNumber ?? '—'} · {node.name}</strong>
+-              )}
+-            </Popup>
+-          </Marker>
++            <Marker key={node.id} position={[node.lat, node.lng]} icon={markerIcons.get(node.id)}>
++              <Popup>
++                {isDepot ? (
++                  <strong>START / RETURN · Dairy Depot</strong>
++                ) : (
++                  <strong>Stop {stopNumber ?? '—'} · {node.name}</strong>
++                )}
++              </Popup>
++            </Marker>
+           )
+         })}
+         {roadPath.length > 1 && (
+diff --git a/frontend/src/hooks/useRoadRoute.js b/frontend/src/hooks/useRoadRoute.js
+new file mode 100644
+index 0000000..b1c21db
+--- /dev/null
++++ b/frontend/src/hooks/useRoadRoute.js
+@@ -0,0 +1,83 @@
++import { useEffect, useState } from 'react'
++
++const EMPTY_RESULT = Object.freeze({ loading: false, roadRoute: null, error: '' })
++const LOADING_RESULT = Object.freeze({ ...EMPTY_RESULT, loading: true })
++
++const toLatLng = ([lng, lat]) => [lat, lng]
++
++async function fetchRoadRoute(coordinateString) {
++  // Step geometries preserve OSRM's exact leg boundaries, even when a road is revisited.
++  const url = `https://router.project-osrm.org/route/v1/driving/${coordinateString}?overview=full&geometries=geojson&steps=true`
++  const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
++  if (!response.ok) throw new Error('Road directions are unavailable right now.')
++  const data = await response.json()
++  const route = data.routes?.[0]
++  if (data.code !== 'Ok' || !Array.isArray(route?.geometry?.coordinates) || !Array.isArray(route.legs)) {
++    throw new Error('No driving route was found for these locations.')
++  }
++
++  return {
++    path: route.geometry.coordinates.map(toLatLng),
++    legs: route.legs.map((leg) => {
++      const path = []
++      for (const step of leg.steps ?? []) {
++        for (const point of step.geometry?.coordinates ?? []) {
++          const previous = path.at(-1)
++          if (!previous || previous[0] !== point[1] || previous[1] !== point[0]) {
++            path.push(toLatLng(point))
++          }
++        }
++      }
++      return { path, distance: leg.distance }
++    }),
++  }
++}
++
++function loadRoadRoute(cache, routeKey, coordinateString) {
++  // IDs may be reused for different dates, so verify the coordinates too.
++  let byCoordinates = cache.get(routeKey)
++  if (!byCoordinates) {
++    byCoordinates = new Map()
++    cache.set(routeKey, byCoordinates)
++  }
++  const existing = byCoordinates.get(coordinateString)
++  if (existing) return existing
++
++  const request = fetchRoadRoute(coordinateString).then(
++    (roadRoute) => ({ ...EMPTY_RESULT, roadRoute }),
++    (error) => {
++      byCoordinates.delete(coordinateString)
++      if (byCoordinates.size === 0) cache.delete(routeKey)
++      return {
++        ...EMPTY_RESULT,
++        error: error.name === 'TimeoutError' || error instanceof TypeError
++          ? 'Road directions are unavailable right now.'
++          : error.message,
++      }
++    },
++  )
++  byCoordinates.set(coordinateString, request)
++  return request
++}
++
++export default function useRoadRoute(cacheRef, routeKey, coordinateString) {
++  const [snapshot, setSnapshot] = useState(null)
++
++  useEffect(() => {
++    if (!coordinateString) return undefined
++
++    let subscribed = true
++    // Keep the shared request alive when switching routes; only ignore stale UI updates.
++    loadRoadRoute(cacheRef.current, routeKey, coordinateString).then((result) => {
++      if (subscribed) setSnapshot({ routeKey, coordinateString, result })
++    })
++
++    return () => { subscribed = false }
++  }, [cacheRef, routeKey, coordinateString])
++
++  if (!coordinateString) return EMPTY_RESULT
++  if (snapshot?.routeKey === routeKey && snapshot.coordinateString === coordinateString) {
++    return snapshot.result
++  }
++  return LOADING_RESULT
++}
+-- 
+2.49.0
+

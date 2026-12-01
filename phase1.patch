@@ -1,0 +1,469 @@
+From 3693f49e2e4f50974116c015a06fe8fb5ec02c0d Mon Sep 17 00:00:00 2001
+From: Notion AI <notion-ai@example.invalid>
+Date: Tue, 1 Dec 2026 14:56:38 +0000
+Subject: [PATCH] Phase 1: clarify map routes with direction arrows and leg
+ colors
+
+---
+ frontend/src/App.css                          |  41 +++-
+ frontend/src/App.jsx                          |  15 +-
+ .../src/components/RouteDirectionArrows.jsx   |  51 +++++
+ frontend/src/components/RouteReplayMap.jsx    | 200 ++++++++++--------
+ .../{useRoadRoute.js => useRoadRoutes.js}     |  42 ++--
+ 5 files changed, 243 insertions(+), 106 deletions(-)
+ create mode 100644 frontend/src/components/RouteDirectionArrows.jsx
+ rename frontend/src/hooks/{useRoadRoute.js => useRoadRoutes.js} (66%)
+
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index b66e88a..e5f001d 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -285,15 +285,42 @@
+   border-radius: 10px;
+ }
+ 
+-.route-polyline {
+-  stroke-dasharray: 12 8;
+-  animation: route-flow 0.8s linear infinite;
++.route-map-frame {
++  position: relative;
+ }
+ 
+-@keyframes route-flow {
+-  to {
+-    stroke-dashoffset: -20;
+-  }
++.route-map-legend {
++  position: absolute;
++  top: 10px;
++  right: 10px;
++  z-index: 1;
++  max-width: calc(100% - 66px);
++  margin: 0;
++  padding: 7px 10px;
++  border: 1px solid #d7e2dc;
++  border-radius: 8px;
++  background: #fff;
++  color: #24372f;
++  list-style: none;
++  font-size: 12px;
++  line-height: 1.4;
++  pointer-events: none;
++}
++
++.route-map-legend li {
++  display: flex;
++  align-items: center;
++  gap: 7px;
++}
++
++.route-map-legend li + li {
++  margin-top: 4px;
++}
++
++.route-map-legend li > span {
++  width: 22px;
++  flex: none;
++  border-top: 4px solid;
+ }
+ 
+ .footer-note {
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 3f6af30..58ff630 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -246,6 +246,17 @@ function App() {
+     const cafeIdByNode = new Map(nodes.map((node) => [node.id, node.cafe_id]))
+     return solverOrder.slice(1, -1).map((nodeId) => cafeIdByNode.get(nodeId)).filter(Boolean)
+   }, [selectedSolver, manualCafeOrder, savedCafeIds, nodes, solverOrder])
++  const displayedRouteLabel = selectedSolver === 'manual'
++    ? 'Your entered route'
++    : selectedSolver === 'saved_route'
++      ? 'Saved route'
++      : `${SOLVERS.find(([key]) => key === selectedSolver)?.[1]} route`
++  const mapRoutes = useMemo(() => [{
++    id: selectedSolver,
++    order: displayedOrder,
++    color: '#167d68',
++    label: displayedRouteLabel,
++  }], [selectedSolver, displayedOrder, displayedRouteLabel])
+   const routeTypeLabel = mode === 'planning' ? 'PLANNED ROUTE' : 'PAST REPLAY'
+ 
+   return (
+@@ -472,7 +483,7 @@ function App() {
+             <div className="map-heading">
+               <div>
+                 <p className="eyebrow">ROAD VIEW</p>
+-                <h2>{selectedSolver === 'manual' ? 'Your entered route' : selectedSolver === 'saved_route' ? 'Saved route' : `${SOLVERS.find(([key]) => key === selectedSolver)?.[1]} route`}</h2>
++                <h2>{displayedRouteLabel}</h2>
+               </div>
+               <span className="map-distance">
+                 {activeSolver && !(selectedSolver === 'manual' && manualDirty)
+@@ -482,7 +493,7 @@ function App() {
+             </div>
+ 
+             {activeSolver && (
+-              <RouteReplayMap nodes={plan.nodes} routeOrder={displayedOrder} />
++              <RouteReplayMap nodes={plan.nodes} routes={mapRoutes} />
+             )}
+ 
+             <ol className="route-stepper" aria-label="Route sequence">
+diff --git a/frontend/src/components/RouteDirectionArrows.jsx b/frontend/src/components/RouteDirectionArrows.jsx
+new file mode 100644
+index 0000000..26df540
+--- /dev/null
++++ b/frontend/src/components/RouteDirectionArrows.jsx
+@@ -0,0 +1,51 @@
++import { useMemo, useState } from 'react'
++import { Marker, useMap, useMapEvent } from 'react-leaflet'
++import L from 'leaflet'
++
++const SPACING = 72
++const MAX_ARROWS = 120
++
++export default function RouteDirectionArrows({ path, dashed }) {
++  const map = useMap()
++  const [zoom, setZoom] = useState(() => map.getZoom())
++  useMapEvent('zoomend', () => setZoom(map.getZoom()))
++
++  const arrows = useMemo(() => {
++    const points = path.map((point) => map.project(point, zoom))
++    const segments = points.slice(1).map((end, index) => {
++      const start = points[index]
++      return { start, end, length: start.distanceTo(end) }
++    })
++    const total = segments.reduce((sum, segment) => sum + segment.length, 0)
++    if (total === 0) return []
++
++    const spacing = Math.max(SPACING, total / MAX_ARROWS)
++    // Offset dashed arrows so they don't sit directly on solid arrows in an overlay.
++    let next = Math.min(spacing * (dashed ? 0.75 : 0.5), total / 2)
++    let travelled = 0
++    const markers = []
++    for (const { start, end, length } of segments) {
++      if (length === 0) continue
++      const delta = end.subtract(start)
++      const angle = Math.atan2(delta.y, delta.x) * 180 / Math.PI
++      while (next <= travelled + length) {
++        const along = (next - travelled) / length
++        const position = map.unproject(start.add(delta.multiplyBy(along)), zoom)
++        const icon = L.divIcon({
++          className: 'route-arrow',
++          iconSize: [16, 16],
++          iconAnchor: [8, 8],
++          html: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate(${angle}deg)"><path d="M3 3 L13 8 L3 13 L5 8 Z" fill="#182822" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
++        })
++        markers.push({ position, icon })
++        next += spacing
++      }
++      travelled += length
++    }
++    return markers
++  }, [map, path, zoom, dashed])
++
++  return arrows.map(({ position, icon }, index) => (
++    <Marker key={index} position={position} icon={icon} interactive={false} keyboard={false} />
++  ))
++}
+diff --git a/frontend/src/components/RouteReplayMap.jsx b/frontend/src/components/RouteReplayMap.jsx
+index 94c1bb3..3b43534 100644
+--- a/frontend/src/components/RouteReplayMap.jsx
++++ b/frontend/src/components/RouteReplayMap.jsx
+@@ -1,19 +1,13 @@
+ import { useEffect, useMemo, useRef } from 'react'
+-import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
++import { MapContainer, Marker, Pane, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
+ import L from 'leaflet'
+ import 'leaflet/dist/leaflet.css'
+-import useRoadRoute from '../hooks/useRoadRoute.js'
++import useRoadRoutes, { roadRequestKey } from '../hooks/useRoadRoutes.js'
++import RouteDirectionArrows from './RouteDirectionArrows.jsx'
+ 
+ const EMPTY_ARRAY = Object.freeze([])
+ const DEPOT_COORDS = [27.7172, 85.324]
+ 
+-delete L.Icon.Default.prototype._getIconUrl
+-L.Icon.Default.mergeOptions({
+-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+-})
+-
+ function FitMapToNodes({ nodes }) {
+   const map = useMap()
+ 
+@@ -26,97 +20,135 @@ function FitMapToNodes({ nodes }) {
+   return null
+ }
+ 
+-export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY_ARRAY }) {
+-  const cacheRef = useRef(new Map())
+-  const safeNodes = Array.isArray(nodes) ? nodes : EMPTY_ARRAY
+-  const safeRouteOrder = Array.isArray(routeOrder) ? routeOrder : EMPTY_ARRAY
++function getRouteRequest(order, nodeById) {
++  if (order.length < 2) return { key: '', error: '' }
++  const ordered = order.map((id) => nodeById.get(id))
++  if (ordered.some((node) => !node)) {
++    return { key: '', error: 'This route contains a location that is not on the map.' }
++  }
++  const coordinates = ordered.map(({ lng, lat }) => `${lng},${lat}`).join(';')
++  return { key: roadRequestKey(order.join(','), coordinates), error: '' }
++}
+ 
+-  const nodeById = useMemo(
+-    () => new Map(safeNodes.map((node) => [node.id, node])),
+-    [safeNodes],
+-  )
++function legColor(color, index, count) {
++  if (count < 2) return color
++  const position = 2 * index / (count - 1) - 1
++  const tint = position < 0 ? 'white' : 'black'
++  const weight = Math.abs(position) * (position < 0 ? 24 : 34)
++  return `color-mix(in srgb, ${color}, ${tint} ${weight}%)`
++}
+ 
+-  const orderedNodes = useMemo(
+-    () => safeRouteOrder.map((nodeId) => nodeById.get(nodeId)),
+-    [nodeById, safeRouteOrder],
+-  )
+-  const stopNumbers = useMemo(() => {
++function paintLegs({ path, legs }) {
++  const drawable = legs.filter((leg) => leg.path.length > 1)
++  // Retain the overview if the service supplies no usable step geometry at all.
++  return drawable.length ? drawable : [{ path }]
++}
++
++// routes: [{ id, order, color, dashed?, label }]. The first route numbers the markers;
++// dashed routes draw over solid ones so both can be seen where they share a road.
++export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY }) {
++  const cacheRef = useRef(new Map())
++  const safeNodes = useMemo(() => Array.isArray(nodes)
++    ? nodes.filter((node) => node && Number.isFinite(node.lat) && Number.isFinite(node.lng))
++    : EMPTY_ARRAY, [nodes])
++  const nodeById = useMemo(() => new Map(safeNodes.map((node) => [node.id, node])), [safeNodes])
++  const requests = useMemo(() => routes.map((route) => getRouteRequest(route.order, nodeById)), [routes, nodeById])
++  const results = useRoadRoutes(cacheRef, requests.map(({ key }) => key))
++  const layers = routes.flatMap((route, index) => {
++    const road = results[index].roadRoute
++    return road?.path.length > 1 ? [{ ...route, path: road.path, legs: paintLegs(road) }] : []
++  })
++  const primaryOrder = routes[0]?.order ?? EMPTY_ARRAY
++
++  const markers = useMemo(() => {
+     const numbers = new Map()
+-    let number = 1
+-    safeRouteOrder.forEach((nodeId) => {
+-      if (nodeId !== 0 && !numbers.has(nodeId)) {
+-        numbers.set(nodeId, number)
+-        number += 1
++    for (const id of primaryOrder) {
++      if (id !== 0 && !numbers.has(id)) numbers.set(id, numbers.size + 1)
++    }
++    return safeNodes.map((node) => {
++      const isDepot = node.id === 0
++      const number = numbers.get(node.id)
++      return {
++        node, isDepot, number,
++        icon: L.divIcon({
++          className: 'route-marker-wrapper',
++          html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : number ?? '•'}</span>`,
++          iconSize: isDepot ? [42, 42] : [34, 34],
++          iconAnchor: isDepot ? [21, 21] : [17, 17],
++        }),
+       }
+     })
+-    return numbers
+-  }, [safeRouteOrder])
+-  const validRoute = orderedNodes.every(
+-    (node) => node && Number.isFinite(node.lat) && Number.isFinite(node.lng),
+-  )
+-  const routeError =
+-    safeRouteOrder.length > 1 && !validRoute
+-      ? 'The selected route contains a location that is not on the map.'
+-      : ''
+-
+-  const routeKey = safeRouteOrder.join(',')
+-  const coordinateString = validRoute && safeRouteOrder.length > 1
+-    ? orderedNodes.map((node) => `${node.lng},${node.lat}`).join(';')
+-    : ''
+-  const { loading: loadingMap, error: mapError, roadRoute } = useRoadRoute(
+-    cacheRef, routeKey, coordinateString,
+-  )
+-  const roadPath = roadRoute?.path ?? EMPTY_ARRAY
+-  const markerIcons = useMemo(() => new Map(safeNodes.map(({ id }) => {
+-    const isDepot = id === 0
+-    return [id, L.divIcon({
+-      className: 'route-marker-wrapper',
+-      html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : stopNumbers.get(id) ?? '•'}</span>`,
+-      iconSize: isDepot ? [42, 42] : [34, 34],
+-      iconAnchor: isDepot ? [21, 21] : [17, 17],
+-    })]
+-  })), [safeNodes, stopNumbers])
++  }, [safeNodes, primaryOrder])
+ 
+-  const visibleError = routeError || mapError
++  const loading = results.some((result) => result.loading)
++  const errors = routes.flatMap((route, index) => {
++    const error = requests[index].error || results[index].error
++    return error ? [{ id: route.id, text: routes.length > 1 ? `${route.label}: ${error}` : error }] : []
++  })
+ 
+   return (
+     <section className="map-card" aria-label="Route map">
+       <div className="map-status" aria-live="polite">
+-        {loadingMap && <span>Loading road directions...</span>}
+-        {!loadingMap && visibleError && <span className="map-error">{visibleError}</span>}
+-        {!loadingMap && !visibleError && roadPath.length > 0 && (
+-          <span>Road route loaded from OpenStreetMap directions.</span>
++        {loading && <div>Loading road directions...</div>}
++        {errors.map(({ id, text }) => <div key={id} className="map-error">{text}</div>)}
++        {!loading && !errors.length && layers.length > 0 && (
++          <span>Road geometry from OSRM. Each route darkens from start to finish.</span>
+         )}
+       </div>
+-      <MapContainer center={DEPOT_COORDS} zoom={12} className="route-map">
+-        <FitMapToNodes nodes={safeNodes} />
+-        <TileLayer
+-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+-          attribution="OpenStreetMap contributors"
+-        />
+-        {safeNodes.map((node) => {
+-          const isDepot = node.id === 0
+-          const stopNumber = stopNumbers.get(node.id)
+-          return (
+-            <Marker key={node.id} position={[node.lat, node.lng]} icon={markerIcons.get(node.id)}>
++      <div className="route-map-frame">
++        {/* Skip the Leaflet zoom-transition callback if planning/replay unmounts the map. */}
++        <MapContainer center={DEPOT_COORDS} zoom={12} zoomAnimation={false} className="route-map">
++          <FitMapToNodes nodes={safeNodes} />
++          <TileLayer
++            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
++            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
++          />
++          <Pane name="route-casings" style={{ zIndex: 410 }}>
++            {layers.map(({ id, path, dashed }) => (
++              <Polyline key={id} positions={path} interactive={false}
++                pathOptions={{ color: 'white', weight: 9, opacity: 1, dashArray: dashed ? '12 10' : null }} />
++            ))}
++          </Pane>
++          <Pane name="route-solid" style={{ zIndex: 420 }}>
++            {layers.filter((route) => !route.dashed).map(({ id, color, legs }) => (
++              legs.map(({ path }, index) => (
++                <Polyline key={`${id}:${index}`} positions={path} interactive={false}
++                  pathOptions={{ color: legColor(color, index, legs.length), weight: 5, opacity: 1 }} />
++              ))
++            ))}
++          </Pane>
++          <Pane name="route-dashed" style={{ zIndex: 430 }}>
++            {layers.filter((route) => route.dashed).map(({ id, color, legs }) => (
++              legs.map(({ path }, index) => (
++                <Polyline key={`${id}:${index}`} positions={path} interactive={false}
++                  pathOptions={{ color: legColor(color, index, legs.length), weight: 5, opacity: 1, dashArray: '12 10' }} />
++              ))
++            ))}
++          </Pane>
++          <Pane name="route-arrows" style={{ zIndex: 440, pointerEvents: 'none' }}>
++            {layers.map(({ id, path, dashed }) => (
++              <RouteDirectionArrows key={id} path={path} dashed={dashed} />
++            ))}
++          </Pane>
++          {markers.map(({ node, isDepot, number, icon }) => (
++            <Marker key={node.id} position={[node.lat, node.lng]} icon={icon}>
+               <Popup>
+-                {isDepot ? (
+-                  <strong>START / RETURN · Dairy Depot</strong>
+-                ) : (
+-                  <strong>Stop {stopNumber ?? '—'} · {node.name}</strong>
+-                )}
++                <strong>{isDepot ? 'START / RETURN · Dairy Depot' : `Stop ${number ?? '—'} · ${node.name}`}</strong>
+               </Popup>
+             </Marker>
+-          )
+-        })}
+-        {roadPath.length > 1 && (
+-          <Polyline
+-            positions={roadPath}
+-            pathOptions={{ className: 'route-polyline', color: '#167d68' }}
+-            weight={5}
+-          />
++          ))}
++        </MapContainer>
++        {layers.length > 0 && (
++          <ul className="route-map-legend" aria-label="Drawn routes">
++            {layers.map(({ id, color, dashed, label }) => (
++              <li key={id}>
++                <span aria-hidden="true" style={{ borderColor: color, borderTopStyle: dashed ? 'dashed' : 'solid' }} />
++                {label}
++              </li>
++            ))}
++          </ul>
+         )}
+-      </MapContainer>
++      </div>
+     </section>
+   )
+ }
+diff --git a/frontend/src/hooks/useRoadRoute.js b/frontend/src/hooks/useRoadRoutes.js
+similarity index 66%
+rename from frontend/src/hooks/useRoadRoute.js
+rename to frontend/src/hooks/useRoadRoutes.js
+index b1c21db..51632bf 100644
+--- a/frontend/src/hooks/useRoadRoute.js
++++ b/frontend/src/hooks/useRoadRoutes.js
+@@ -60,24 +60,40 @@ function loadRoadRoute(cache, routeKey, coordinateString) {
+   return request
+ }
+ 
+-export default function useRoadRoute(cacheRef, routeKey, coordinateString) {
++export function roadRequestKey(routeKey, coordinateString) {
++  return coordinateString ? JSON.stringify([routeKey, coordinateString]) : ''
++}
++
++export default function useRoadRoutes(cacheRef, requestKeys) {
+   const [snapshot, setSnapshot] = useState(null)
++  // Changes to labels, colors, array identity or overlay order do not resubscribe.
++  const requestSetKey = JSON.stringify([...new Set(requestKeys.filter(Boolean))].sort())
+ 
+   useEffect(() => {
+-    if (!coordinateString) return undefined
+-
+     let subscribed = true
+-    // Keep the shared request alive when switching routes; only ignore stale UI updates.
+-    loadRoadRoute(cacheRef.current, routeKey, coordinateString).then((result) => {
+-      if (subscribed) setSnapshot({ routeKey, coordinateString, result })
+-    })
++    for (const key of JSON.parse(requestSetKey)) {
++      const [routeKey, coordinateString] = JSON.parse(key)
++      // Let shared requests settle even if their layers are hidden in the meantime.
++      loadRoadRoute(cacheRef.current, routeKey, coordinateString).then((result) => {
++        if (!subscribed) return
++        setSnapshot((previous) => {
++          const results = previous?.requestSetKey === requestSetKey
++            ? new Map(previous.results)
++            : new Map()
++          results.set(key, result)
++          return { requestSetKey, results }
++        })
++      })
++    }
+ 
+     return () => { subscribed = false }
+-  }, [cacheRef, routeKey, coordinateString])
++  }, [cacheRef, requestSetKey])
+ 
+-  if (!coordinateString) return EMPTY_RESULT
+-  if (snapshot?.routeKey === routeKey && snapshot.coordinateString === coordinateString) {
+-    return snapshot.result
+-  }
+-  return LOADING_RESULT
++  return requestKeys.map((key) => {
++    if (!key) return EMPTY_RESULT
++    if (snapshot?.requestSetKey === requestSetKey) {
++      return snapshot.results.get(key) ?? LOADING_RESULT
++    }
++    return LOADING_RESULT
++  })
+ }
+-- 
+2.49.0
+
