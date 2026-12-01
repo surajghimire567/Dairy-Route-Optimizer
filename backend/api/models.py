@@ -28,12 +28,27 @@ class Stop(models.Model):
 
 
 class RoutePlan(models.Model):
-    date = models.DateField(unique=True)
+    ROUTE_TYPES = [
+        ("planned", "Planned"),
+        ("actual", "Actual"),
+    ]
+
+    date = models.DateField()
+    route_type = models.CharField(max_length=10, choices=ROUTE_TYPES, default="planned")
     solver = models.CharField(max_length=50)
     stop_order = models.JSONField()
+    cafe_order = models.JSONField(default=list)
     km = models.FloatField()
     fuel_cost = models.FloatField()
     created_time = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["date", "route_type"],
+                name="unique_route_plan_type_per_day",
+            ),
+        ]
+
     def __str__(self):
-        return f"RoutePlan {self.date} - {self.km} km"
+        return f"{self.get_route_type_display()} {self.date} - {self.km} km"

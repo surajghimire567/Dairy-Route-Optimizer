@@ -41,6 +41,17 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY
     () => safeRouteOrder.map((nodeId) => nodeById.get(nodeId)),
     [nodeById, safeRouteOrder],
   )
+  const stopNumbers = useMemo(() => {
+    const numbers = new Map()
+    let number = 1
+    safeRouteOrder.forEach((nodeId) => {
+      if (nodeId !== 0 && !numbers.has(nodeId)) {
+        numbers.set(nodeId, number)
+        number += 1
+      }
+    })
+    return numbers
+  }, [safeRouteOrder])
   const validRoute = orderedNodes.every(
     (node) => node && Number.isFinite(node.lat) && Number.isFinite(node.lng),
   )
@@ -102,13 +113,27 @@ export default function RouteReplayMap({ nodes = EMPTY_ARRAY, routeOrder = EMPTY
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution="OpenStreetMap contributors"
         />
-        {safeNodes.map((node) => (
-          <Marker key={node.id} position={[node.lat, node.lng]}>
+        {safeNodes.map((node) => {
+          const isDepot = node.id === 0
+          const stopNumber = stopNumbers.get(node.id)
+          const icon = L.divIcon({
+            className: 'route-marker-wrapper',
+            html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : stopNumber ?? '•'}</span>`,
+            iconSize: isDepot ? [42, 42] : [34, 34],
+            iconAnchor: isDepot ? [21, 21] : [17, 17],
+          })
+          return (
+          <Marker key={node.id} position={[node.lat, node.lng]} icon={icon}>
             <Popup>
-              <strong>{node.id === 0 ? 'Dairy Depot' : node.name}</strong>
+              {isDepot ? (
+                <strong>START / RETURN · Dairy Depot</strong>
+              ) : (
+                <strong>Stop {stopNumber ?? '—'} · {node.name}</strong>
+              )}
             </Popup>
           </Marker>
-        ))}
+          )
+        })}
         {roadPath.length > 1 && (
           <Polyline
             positions={roadPath}

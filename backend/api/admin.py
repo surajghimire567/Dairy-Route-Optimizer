@@ -16,4 +16,5 @@ class StopAdmin(admin.ModelAdmin):
 
 @admin.register(RoutePlan)
 class RoutePlanAdmin(admin.ModelAdmin):
-    list_display = ("date", "solver", "km", "fuel_cost", "created_time")
+    list_display = ("date", "route_type", "solver", "km", "fuel_cost", "created_time")
+    list_filter = ("route_type", "solver")

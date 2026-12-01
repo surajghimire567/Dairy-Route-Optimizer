@@ -303,6 +303,257 @@
   text-align: center;
 }
 
+.mode-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.mode-tabs button,
+.secondary-button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #d7e2dc;
+  border-radius: 9px;
+  color: #39574b;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mode-tabs button.selected {
+  border-color: #167d68;
+  color: #fff;
+  background: #167d68;
+}
+
+.route-input-card {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.date-block input,
+.date-block select {
+  min-height: 42px;
+  min-width: 230px;
+  margin-top: 12px;
+  padding: 0 12px;
+  border: 1px solid #d9e2dc;
+  border-radius: 9px;
+  color: #23382f;
+  background: #fff;
+  font: inherit;
+}
+
+.cafe-picker h2,
+.sequence-editor h2 {
+  margin: 5px 0 4px;
+  color: #18352d;
+  font-size: 18px;
+}
+
+.cafe-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cafe-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #e2e9e4;
+  border-radius: 9px;
+  color: #344d41;
+  background: #fbfcfb;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cafe-choice input {
+  accent-color: #167d68;
+}
+
+.sequence-editor {
+  padding: 18px;
+  border: 1px solid #e2e9e4;
+  border-radius: 12px;
+  background: #fbfcfb;
+}
+
+.sequence-list {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sequence-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 9px;
+  border: 1px solid #e3eae5;
+  border-radius: 9px;
+  background: #fff;
+  color: #344d41;
+  font-size: 13px;
+}
+
+.sequence-number,
+.route-stepper li > span {
+  display: inline-grid;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #167d68;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sequence-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.sequence-actions button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #d9e2dc;
+  border-radius: 7px;
+  color: #315849;
+  background: #fff;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.sequence-actions button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.primary-button {
+  min-height: 43px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: #167d68;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: #116a59;
+}
+
+.primary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.secondary-button {
+  margin-top: 12px;
+}
+
+.replay-sequence {
+  margin-top: 18px;
+}
+
+.success-message {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #c4e3d3;
+  border-radius: 10px;
+  color: #17634e;
+  background: #eff9f3;
+  font-size: 13px;
+}
+
+.route-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  overflow-x: auto;
+  margin: 14px 0 0;
+  padding: 15px;
+  border: 1px solid #e2e9e4;
+  border-radius: 12px;
+  background: #fff;
+  list-style: none;
+}
+
+.route-stepper li {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  color: #385548;
+  font-size: 11px;
+}
+
+.route-stepper li:not(:last-child)::after {
+  content: "→";
+  margin: 0 9px;
+  color: #789087;
+  font-size: 17px;
+}
+
+.route-stepper .depot-step > span {
+  color: #fff;
+  background: #b36a24;
+}
+
+.route-stepper strong {
+  font-weight: 700;
+}
+
+.save-route-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.route-marker-wrapper {
+  background: transparent;
+  border: 0;
+}
+
+.route-marker {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  background: #167d68;
+  box-shadow: 0 2px 9px rgba(17, 55, 42, 0.45);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.route-marker-depot {
+  width: 42px;
+  height: 42px;
+  background: #bd6923;
+  font-size: 10px;
+}
+
 @media (max-width: 700px) {
   .app-shell {
     width: min(100% - 28px, 1120px);
@@ -347,5 +598,23 @@
 
   .route-map {
     height: 360px;
+  }
+
+  .mode-tabs {
+    gap: 4px;
+  }
+
+  .mode-tabs button {
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .save-route-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .route-stepper {
+    justify-content: flex-start;
   }
 }
