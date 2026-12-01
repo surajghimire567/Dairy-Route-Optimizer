@@ -83,6 +83,22 @@ def build_stops_by_day(rows):
     return by_day
 
 
+def build_stop_quantities(rows):
+    """Return the first valid quantity for each (date, normalized cafe) stop."""
+    quantities = {}
+    for row in rows:
+        if not is_valid_row(row):
+            continue
+        day = row.get(COL_DATE)
+        if day is None:
+            continue
+        if hasattr(day, "date"):
+            day = day.date()
+        cafe = normalise_cafe(row.get(COL_CAFE))
+        quantities.setdefault((day, cafe), float(row[COL_KG]))
+    return quantities
+
+
 def stops_for(by_day, date):
     """Return the stops for one date, or [] if that date is not in by_day."""
     return list(by_day.get(date, []))

@@ -3,7 +3,9 @@ import openpyxl
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIClient
-
+from django.urls import reverse
+from rest_framework import status
+from api.models import Cafe, Stop
 
 def make_test_workbook() -> SimpleUploadedFile:
     wb = openpyxl.Workbook()
@@ -42,4 +44,6 @@ class ImportEndpointTests(TestCase):
 
     def test_missing_file_returns_400(self):
         res = self.client.post("/api/import/", {}, format="multipart")
-        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.status_code, 400)\
+
+

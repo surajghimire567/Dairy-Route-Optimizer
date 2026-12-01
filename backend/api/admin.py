@@ -1,12 +1,17 @@
 from django.contrib import admin
-from .models import Cafe, Visit
+from .models import Cafe, RoutePlan, Stop
 
 
 @admin.register(Cafe)
 class CafeAdmin(admin.ModelAdmin):
-    list_display = ("name", "latitude", "longitude")
+    list_display = ("name", "lat", "lng", "is_active")
 
 
-@admin.register(Visit)
-class VisitAdmin(admin.ModelAdmin):
-    list_display = ("cafe", "date")
+@admin.register(Stop)
+class StopAdmin(admin.ModelAdmin):
+    list_display = ("cafe", "date", "kg")
+
+
+@admin.register(RoutePlan)
+class RoutePlanAdmin(admin.ModelAdmin):
+    list_display = ("date", "solver", "km", "fuel_cost", "created_time")
