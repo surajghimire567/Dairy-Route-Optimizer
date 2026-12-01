@@ -1,3 +1,5 @@
+import { useMemo, useState } from 'react'
+import RouteMap from './RouteMap.jsx'
 import StopOrderList from './StopOrderList.jsx'
 
 function calendarDate(value) {
@@ -28,6 +30,9 @@ export default function PlanningForm({
   beforeSuggestion,
   setBeforeSuggestion,
   replaceStops,
+  onUseLatestDelivery,
+  savedPlanCafeIds,
+  onUseSavedPlan,
   customOrder,
   onToggleCustomOrder,
   manualCafeOrder,
@@ -35,6 +40,37 @@ export default function PlanningForm({
   onMoveCafe,
   onReorderCafes,
 }) {
+  const [cafeSearch, setCafeSearch] = useState('')
+  const [showMiniMap, setShowMiniMap] = useState(false)
+  const visibleCafes = useMemo(() => {
+    const query = cafeSearch.trim().toLocaleLowerCase()
+    return activeCafes.filter((cafe) => cafe.name.toLocaleLowerCase().includes(query))
+  }, [activeCafes, cafeSearch])
+  const miniMapNodes = useMemo(() => activeCafes
+    .filter((cafe) => Number.isFinite(Number(cafe.lat)) && Number.isFinite(Number(cafe.lng)))
+    .map((cafe) => ({
+      id: cafe.id,
+      cafe_id: cafe.id,
+      name: cafe.name,
+      lat: Number(cafe.lat),
+      lng: Number(cafe.lng),
+    })), [activeCafes])
+  const visibleIds = visibleCafes.map((cafe) => cafe.id)
+  const visibleSelected = visibleIds.filter((id) => selectedCafeIds.includes(id)).length
+
+  function selectVisible() {
+    replaceStops([...new Set([...selectedCafeIds, ...visibleIds])])
+  }
+
+  function clearVisible() {
+    const visible = new Set(visibleIds)
+    replaceStops(selectedCafeIds.filter((id) => !visible.has(id)))
+  }
+
+  function toggleMapCafe(cafeId) {
+    onToggleCafe(cafeId, !selectedCafeIds.includes(cafeId))
+  }
+
   const message = suggestionPending
     ? 'Looking up last delivery stops…'
     : suggestion?.error
@@ -83,9 +119,27 @@ export default function PlanningForm({
             </div>
           )}
           <div className="stop-selection-actions">
-            <span>{selectedCafeIds.length} selected</span>
+            <span className="selected-count-chip">{selectedCafeIds.length} selected</span>
             <div className="stop-selection-buttons">
-              <button className="secondary-button" type="button" disabled={busy || selectedCafeIds.length === activeCafes.length} onClick={() => replaceStops(activeCafes.map((cafe) => cafe.id))}>Select all</button>
+              <button className="secondary-button" type="button" disabled={busy || !dates.length}
+                onClick={onUseLatestDelivery}>Same as last delivery</button>
+              <button className="secondary-button" type="button"
+                disabled={busy || !savedPlanCafeIds.length} onClick={onUseSavedPlan}
+                title={savedPlanCafeIds.length ? 'Use the saved plan for this date' : 'Compare this date first to load any saved plan'}>
+                Same as saved plan
+              </button>
+              <button className="secondary-button" type="button"
+                disabled={busy || selectedCafeIds.length === activeCafes.length}
+                onClick={() => replaceStops(activeCafes.map((cafe) => cafe.id))}>All active</button>
+              {cafeSearch.trim() && (
+                <>
+                  <button className="secondary-button" type="button"
+                    disabled={busy || visibleSelected === visibleIds.length || !visibleIds.length}
+                    onClick={selectVisible}>Select visible</button>
+                  <button className="secondary-button" type="button"
+                    disabled={busy || visibleSelected === 0} onClick={clearVisible}>Clear visible</button>
+                </>
+              )}
               <button
                 className="secondary-button"
                 type="button"
@@ -96,15 +150,36 @@ export default function PlanningForm({
               </button>
             </div>
           </div>
+          <label className="cafe-search">
+            <span>Search cafes</span>
+            <input type="search" value={cafeSearch} onChange={(event) => setCafeSearch(event.target.value)}
+              placeholder="Type a cafe name" disabled={busy} />
+          </label>
           <div className="cafe-checklist">
-            {activeCafes.map((cafe) => (
+            {visibleCafes.map((cafe) => (
               <label className="cafe-choice" key={cafe.id}>
                 <input type="checkbox" checked={selectedCafeIds.includes(cafe.id)} disabled={busy} onChange={(event) => onToggleCafe(cafe.id, event.target.checked)} />
                 <span>{cafe.name}</span>
               </label>
             ))}
+            {!loadingData && cafeSearch.trim() && visibleCafes.length === 0 && <p className="helper-text">No active cafes match that search.</p>}
             {!loadingData && activeCafes.length === 0 && <p className="helper-text">No active cafes are available. Check cafe status in Django admin.</p>}
           </div>
+          <div className="mini-map-picker-control">
+            <button className="secondary-button" type="button" aria-expanded={showMiniMap}
+              aria-controls="mini-map-picker" disabled={busy || miniMapNodes.length === 0}
+              onClick={() => setShowMiniMap((open) => !open)}>
+              {showMiniMap ? 'Hide map picker' : 'Pick stops on map'}
+            </button>
+            {miniMapNodes.length === 0 && <span className="helper-text">Map picking needs cafe coordinates.</span>}
+          </div>
+          {showMiniMap && (
+            <div id="mini-map-picker" className="mini-map-picker">
+              <p className="helper-text">Click a marker to add or remove that cafe. Selected markers have a check.</p>
+              <RouteMap nodes={miniMapNodes} selectable selectedNodeIds={selectedCafeIds}
+                onToggleNode={toggleMapCafe} />
+            </div>
+          )}
         </div>
       )}
 

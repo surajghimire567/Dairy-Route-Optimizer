@@ -54,6 +54,8 @@ function App() {
   const [manualCafeOrder, setManualCafeOrder] = useState(EMPTY_ARRAY)
   const [selectedSolver, setSelectedSolver] = useState('held_karp')
   const [manualDirty, setManualDirty] = useState(false)
+  const [highlightedNodeId, setHighlightedNodeId] = useState(null)
+  const [presetError, setPresetError] = useState('')
 
   const activeCafes = useMemo(() => cafes.filter((cafe) => cafe.is_active), [cafes])
   const cafeById = useMemo(() => new Map(cafes.map((cafe) => [cafe.id, cafe])), [cafes])
@@ -83,6 +85,8 @@ function App() {
   function resetRouteInputs(date) {
     setSelectedDate(date)
     clearPlan()
+    setPresetError('')
+    setHighlightedNodeId(null)
     setCafeOverride(null)
     setBeforeSuggestion(EMPTY_ARRAY)
     setCustomOrder(false)
@@ -121,6 +125,25 @@ function App() {
     if (customOrder) setManualCafeOrder(stops)
     if (stops.length === 0) setCustomOrder(false)
     invalidatePlan()
+  }
+
+  async function useLatestDeliveryStops() {
+    const latestDate = dates[0]
+    if (!latestDate) return
+    setPresetError('')
+    try {
+      const ids = await loadSuggestedCafeIds(latestDate)
+      const activeIds = ids.filter((id) => cafeById.get(id)?.is_active)
+      setBeforeSuggestion(selectedCafeIds)
+      replaceStops(activeIds)
+    } catch (fetchError) {
+      setPresetError(`Could not load the latest delivery stops. ${fetchError.message}`)
+    }
+  }
+
+  function useSavedPlanStops() {
+    if (!savedPlanCafeIds.length) return
+    replaceStops(savedPlanCafeIds.filter((id) => cafeById.get(id)?.is_active))
   }
 
   function toggleCustomOrder() {
@@ -201,6 +224,7 @@ function App() {
   const nodes = plan?.nodes ?? EMPTY_ARRAY
   const solverOrder = activeSolver?.order ?? EMPTY_ARRAY
   const savedCafeIds = plan?.saved_route?.cafe_ids ?? EMPTY_ARRAY
+  const savedPlanCafeIds = plan?.date === selectedDate ? plan?.saved_route?.cafe_ids ?? EMPTY_ARRAY : EMPTY_ARRAY
   const displayedOrder = useMemo(() => {
     if (selectedSolver !== 'manual') return solverOrder
     const nodeIdByCafeId = new Map(nodes.map((node) => [node.cafe_id, node.id]))
@@ -222,7 +246,8 @@ function App() {
     order: displayedOrder,
     color: '#167d68',
     label: displayedRouteLabel,
-  }], [selectedSolver, displayedOrder, displayedRouteLabel])
+    distance: activeSolver?.distance,
+  }], [selectedSolver, displayedOrder, displayedRouteLabel, activeSolver?.distance])
   const showManualRoute = mode === 'replay' || customOrder
   const routeTypeLabel = mode === 'planning' ? 'PLANNED ROUTE' : 'PAST REPLAY'
 
@@ -256,11 +281,14 @@ function App() {
         suggestionDate={suggestionDate} suggestion={suggestion} suggestionPending={suggestionPending}
         suggestedCafeIds={suggestedCafeIds} cafeOverride={cafeOverride} beforeSuggestion={beforeSuggestion}
         setBeforeSuggestion={setBeforeSuggestion} replaceStops={replaceStops} customOrder={customOrder}
+        onUseLatestDelivery={useLatestDeliveryStops} savedPlanCafeIds={savedPlanCafeIds}
+        onUseSavedPlan={useSavedPlanStops}
         onToggleCustomOrder={toggleCustomOrder} manualCafeOrder={manualCafeOrder} labelForCafe={labelForCafe}
         onMoveCafe={moveCafe} onReorderCafes={reorderCafes}
       />
 
       {error && <p className="alert" role="alert">{error}</p>}
+      {presetError && <p className="alert" role="alert">{presetError}</p>}
       {message && <p className="success-message" role="status">{message}</p>}
       {loadingPlan && <RouteLoadingSkeletons />}
 
@@ -292,8 +320,9 @@ function App() {
               showManualRoute={showManualRoute} manualCafeOrder={manualCafeOrder} manualDirty={manualDirty} />
 
             {mode === 'replay' ? (
-              <ReplayComparison key={plan.date} nodes={nodes} savedRoute={plan.saved_route}
-                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty} />
+                <ReplayComparison key={plan.date} nodes={nodes} savedRoute={plan.saved_route}
+                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty}
+                highlightedNodeId={highlightedNodeId} onHighlightNode={setHighlightedNodeId} />
             ) : (
               <>
                 <div className="map-heading">
@@ -304,12 +333,14 @@ function App() {
                       : 'Update order to refresh distance'}
                   </span>
                 </div>
-                {activeSolver && <RouteMap nodes={nodes} routes={mapRoutes} />}
+                {activeSolver && <RouteMap nodes={nodes} routes={mapRoutes}
+                  highlightedNodeId={highlightedNodeId} onHighlightNode={setHighlightedNodeId} />}
               </>
             )}
 
             {mode === 'replay' && <h3 className="replay-sequence-heading">Stop sequence · {displayedRouteLabel}</h3>}
-            <RouteStepper cafeIds={displayedCafeOrder} cafeById={cafeById} nodes={nodes} />
+            <RouteStepper cafeIds={displayedCafeOrder} cafeById={cafeById} nodes={nodes}
+              highlightedNodeId={highlightedNodeId} onSelectNode={setHighlightedNodeId} />
 
             <div className="save-route-row">
               <p className="helper-text">

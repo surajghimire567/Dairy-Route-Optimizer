@@ -1,0 +1,1076 @@
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index 7d88484..538787b 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -258,6 +258,18 @@
+   font-size: 12px;
+ }
+ 
++.selected-count-chip {
++  display: inline-flex;
++  align-items: center;
++  min-height: 27px;
++  padding: 3px 10px;
++  border: 1px solid #c9e4d5;
++  border-radius: 999px;
++  color: #135b45;
++  background: #eaf7ef;
++  font-weight: 750;
++}
++
+ .stop-suggestion .helper-text {
+   flex-basis: 100%;
+   margin-bottom: 0;
+@@ -491,6 +503,44 @@
+   accent-color: #167d68;
+ }
+ 
++.cafe-search {
++  display: grid;
++  grid-template-columns: auto minmax(180px, 1fr);
++  align-items: center;
++  gap: 10px;
++  max-width: 540px;
++  margin-top: 12px;
++  color: #50665d;
++  font-size: 12px;
++  font-weight: 650;
++}
++
++.cafe-search input {
++  min-height: 40px;
++  padding: 0 11px;
++  border: 1px solid #d9e2dc;
++  border-radius: 8px;
++  color: #23382f;
++  background: #fff;
++  font: inherit;
++}
++
++.mini-map-picker-control {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 10px;
++  margin-top: 8px;
++}
++
++.mini-map-picker-control .secondary-button {
++  margin-top: 0;
++}
++
++.mini-map-picker .map-card {
++  margin-top: 8px;
++}
++
+ .sequence-editor {
+   padding: 18px;
+   border: 1px solid #e2e9e4;
+@@ -520,7 +570,7 @@
+ }
+ 
+ .sequence-number,
+-.route-stepper li > span {
++.route-stepper li button > span {
+   display: inline-grid;
+   flex: 0 0 27px;
+   width: 27px;
+@@ -624,11 +674,35 @@
+   font-size: 17px;
+ }
+ 
+-.route-stepper .depot-step > span {
++.route-stepper .depot-step button > span {
+   color: #fff;
+   background: #b36a24;
+ }
+ 
++.route-stepper li button {
++  display: inline-flex;
++  align-items: center;
++  gap: 7px;
++  padding: 3px 5px;
++  border: 0;
++  border-radius: 8px;
++  color: inherit;
++  background: transparent;
++  font: inherit;
++  text-align: left;
++  cursor: pointer;
++}
++
++.route-stepper li button:hover,
++.route-stepper li button[aria-pressed="true"] {
++  background: #eaf5ef;
++}
++
++.route-stepper li button:focus-visible {
++  outline: 3px solid #71b9a2;
++  outline-offset: 2px;
++}
++
+ .route-stepper strong {
+   font-weight: 700;
+ }
+@@ -667,6 +741,162 @@
+   font-size: 10px;
+ }
+ 
++.route-marker-highlighted {
++  outline: 4px solid #f3b944;
++  outline-offset: 2px;
++  transform: scale(1.12);
++}
++
++.route-marker-selectable {
++  border-color: #fff;
++  background: #81958b;
++  font-size: 18px;
++}
++
++.route-marker-selectable.route-marker-highlighted {
++  background: #167d68;
++}
++
++.replay-control-groups {
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: flex-end;
++  gap: 8px;
++}
++
++.replay-animation-controls {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 8px;
++  margin: 10px 0;
++}
++
++.replay-animation-controls .secondary-button {
++  margin-top: 0;
++}
++
++.replay-animation-controls label {
++  display: inline-flex;
++  align-items: center;
++  gap: 7px;
++  color: #50665d;
++  font-size: 12px;
++  font-weight: 650;
++}
++
++.replay-animation-controls select {
++  min-height: 38px;
++  padding: 0 9px;
++  border: 1px solid #d9e2dc;
++  border-radius: 8px;
++  color: #23382f;
++  background: #fff;
++  font: inherit;
++}
++
++.replay-side-by-side {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 12px;
++}
++
++.replay-side-by-side > section > h3 {
++  margin: 12px 4px 7px;
++  color: #18352d;
++  font-size: 14px;
++}
++
++.replay-map-unavailable {
++  display: grid;
++  min-height: 180px;
++  place-items: center;
++  padding: 20px;
++  border: 1px dashed #cbd9d0;
++  border-radius: 12px;
++  color: #75867f;
++  text-align: center;
++}
++
++.stop-position-comparison {
++  display: grid;
++  gap: 12px;
++  margin-top: 18px;
++}
++
++.stop-position-comparison h3 {
++  margin: 0;
++  color: #18352d;
++  font-size: 15px;
++}
++
++.stop-position-comparison .helper-text {
++  margin-bottom: 0;
++}
++
++.comparison-table-wrap {
++  overflow-x: auto;
++  border: 1px solid #e2e9e4;
++  border-radius: 12px;
++  background: #fff;
++}
++
++.comparison-table {
++  width: 100%;
++  border-collapse: collapse;
++  font-size: 12px;
++  text-align: left;
++}
++
++.comparison-table th,
++.comparison-table td {
++  padding: 10px 13px;
++  border-bottom: 1px solid #edf1ee;
++  white-space: nowrap;
++}
++
++.comparison-table thead th {
++  color: #5d7469;
++  background: #f6f9f6;
++  font-size: 10px;
++  letter-spacing: 0.04em;
++}
++
++.comparison-table tbody th {
++  color: #2e4a3d;
++  font-weight: 650;
++}
++
++.comparison-table tbody td {
++  color: #52675d;
++  font-variant-numeric: tabular-nums;
++}
++
++.comparison-table tbody tr:last-child > * {
++  border-bottom: 0;
++}
++
++.comparison-table .position-difference-large {
++  background: #fff5e7;
++}
++
++.route-animated-marker-wrapper {
++  border: 0;
++  background: transparent;
++}
++
++.route-animated-marker {
++  display: grid;
++  width: 28px;
++  height: 28px;
++  place-items: center;
++  border: 2px solid #fff;
++  border-radius: 50%;
++  color: #fff;
++  box-shadow: 0 2px 8px rgba(17, 55, 42, 0.5);
++  font-size: 11px;
++}
++
+ @media (max-width: 700px) {
+   .app-shell {
+     width: min(100% - 28px, 1120px);
+@@ -730,6 +960,18 @@
+   .route-stepper {
+     justify-content: flex-start;
+   }
++
++  .replay-control-groups {
++    justify-content: flex-start;
++  }
++
++  .replay-side-by-side {
++    grid-template-columns: 1fr;
++  }
++
++  .replay-animation-controls .helper-text {
++    flex-basis: 100%;
++  }
+ }
+ 
+ /* Phase 4 polish */
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 6f9a1cb..1ae60ce 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -54,6 +54,8 @@ function App() {
+   const [manualCafeOrder, setManualCafeOrder] = useState(EMPTY_ARRAY)
+   const [selectedSolver, setSelectedSolver] = useState('held_karp')
+   const [manualDirty, setManualDirty] = useState(false)
++  const [highlightedNodeId, setHighlightedNodeId] = useState(null)
++  const [presetError, setPresetError] = useState('')
+ 
+   const activeCafes = useMemo(() => cafes.filter((cafe) => cafe.is_active), [cafes])
+   const cafeById = useMemo(() => new Map(cafes.map((cafe) => [cafe.id, cafe])), [cafes])
+@@ -83,6 +85,8 @@ function App() {
+   function resetRouteInputs(date) {
+     setSelectedDate(date)
+     clearPlan()
++    setPresetError('')
++    setHighlightedNodeId(null)
+     setCafeOverride(null)
+     setBeforeSuggestion(EMPTY_ARRAY)
+     setCustomOrder(false)
+@@ -123,6 +127,25 @@ function App() {
+     invalidatePlan()
+   }
+ 
++  async function useLatestDeliveryStops() {
++    const latestDate = dates[0]
++    if (!latestDate) return
++    setPresetError('')
++    try {
++      const ids = await loadSuggestedCafeIds(latestDate)
++      const activeIds = ids.filter((id) => cafeById.get(id)?.is_active)
++      setBeforeSuggestion(selectedCafeIds)
++      replaceStops(activeIds)
++    } catch (fetchError) {
++      setPresetError(`Could not load the latest delivery stops. ${fetchError.message}`)
++    }
++  }
++
++  function useSavedPlanStops() {
++    if (!savedPlanCafeIds.length) return
++    replaceStops(savedPlanCafeIds.filter((id) => cafeById.get(id)?.is_active))
++  }
++
+   function toggleCustomOrder() {
+     setManualCafeOrder(customOrder ? EMPTY_ARRAY : selectedCafeIds)
+     setCustomOrder(!customOrder)
+@@ -201,6 +224,7 @@ function App() {
+   const nodes = plan?.nodes ?? EMPTY_ARRAY
+   const solverOrder = activeSolver?.order ?? EMPTY_ARRAY
+   const savedCafeIds = plan?.saved_route?.cafe_ids ?? EMPTY_ARRAY
++  const savedPlanCafeIds = plan?.date === selectedDate ? plan?.saved_route?.cafe_ids ?? EMPTY_ARRAY : EMPTY_ARRAY
+   const displayedOrder = useMemo(() => {
+     if (selectedSolver !== 'manual') return solverOrder
+     const nodeIdByCafeId = new Map(nodes.map((node) => [node.cafe_id, node.id]))
+@@ -222,7 +246,8 @@ function App() {
+     order: displayedOrder,
+     color: '#167d68',
+     label: displayedRouteLabel,
+-  }], [selectedSolver, displayedOrder, displayedRouteLabel])
++    distance: activeSolver?.distance,
++  }], [selectedSolver, displayedOrder, displayedRouteLabel, activeSolver?.distance])
+   const showManualRoute = mode === 'replay' || customOrder
+   const routeTypeLabel = mode === 'planning' ? 'PLANNED ROUTE' : 'PAST REPLAY'
+ 
+@@ -256,11 +281,14 @@ function App() {
+         suggestionDate={suggestionDate} suggestion={suggestion} suggestionPending={suggestionPending}
+         suggestedCafeIds={suggestedCafeIds} cafeOverride={cafeOverride} beforeSuggestion={beforeSuggestion}
+         setBeforeSuggestion={setBeforeSuggestion} replaceStops={replaceStops} customOrder={customOrder}
++        onUseLatestDelivery={useLatestDeliveryStops} savedPlanCafeIds={savedPlanCafeIds}
++        onUseSavedPlan={useSavedPlanStops}
+         onToggleCustomOrder={toggleCustomOrder} manualCafeOrder={manualCafeOrder} labelForCafe={labelForCafe}
+         onMoveCafe={moveCafe} onReorderCafes={reorderCafes}
+       />
+ 
+       {error && <p className="alert" role="alert">{error}</p>}
++      {presetError && <p className="alert" role="alert">{presetError}</p>}
+       {message && <p className="success-message" role="status">{message}</p>}
+       {loadingPlan && <RouteLoadingSkeletons />}
+ 
+@@ -292,8 +320,9 @@ function App() {
+               showManualRoute={showManualRoute} manualCafeOrder={manualCafeOrder} manualDirty={manualDirty} />
+ 
+             {mode === 'replay' ? (
+-              <ReplayComparison key={plan.date} nodes={nodes} savedRoute={plan.saved_route}
+-                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty} />
++                <ReplayComparison key={plan.date} nodes={nodes} savedRoute={plan.saved_route}
++                manualRoute={plan.manual_route} optimizedRoute={plan.solvers?.held_karp} manualDirty={manualDirty}
++                highlightedNodeId={highlightedNodeId} onHighlightNode={setHighlightedNodeId} />
+             ) : (
+               <>
+                 <div className="map-heading">
+@@ -304,12 +333,14 @@ function App() {
+                       : 'Update order to refresh distance'}
+                   </span>
+                 </div>
+-                {activeSolver && <RouteMap nodes={nodes} routes={mapRoutes} />}
++                {activeSolver && <RouteMap nodes={nodes} routes={mapRoutes}
++                  highlightedNodeId={highlightedNodeId} onHighlightNode={setHighlightedNodeId} />}
+               </>
+             )}
+ 
+             {mode === 'replay' && <h3 className="replay-sequence-heading">Stop sequence · {displayedRouteLabel}</h3>}
+-            <RouteStepper cafeIds={displayedCafeOrder} cafeById={cafeById} nodes={nodes} />
++            <RouteStepper cafeIds={displayedCafeOrder} cafeById={cafeById} nodes={nodes}
++              highlightedNodeId={highlightedNodeId} onSelectNode={setHighlightedNodeId} />
+ 
+             <div className="save-route-row">
+               <p className="helper-text">
+diff --git a/frontend/src/components/PlanningForm.jsx b/frontend/src/components/PlanningForm.jsx
+index 17ef6b8..621b6e0 100644
+--- a/frontend/src/components/PlanningForm.jsx
++++ b/frontend/src/components/PlanningForm.jsx
+@@ -1,3 +1,5 @@
++import { useMemo, useState } from 'react'
++import RouteMap from './RouteMap.jsx'
+ import StopOrderList from './StopOrderList.jsx'
+ 
+ function calendarDate(value) {
+@@ -28,6 +30,9 @@ export default function PlanningForm({
+   beforeSuggestion,
+   setBeforeSuggestion,
+   replaceStops,
++  onUseLatestDelivery,
++  savedPlanCafeIds,
++  onUseSavedPlan,
+   customOrder,
+   onToggleCustomOrder,
+   manualCafeOrder,
+@@ -35,6 +40,37 @@ export default function PlanningForm({
+   onMoveCafe,
+   onReorderCafes,
+ }) {
++  const [cafeSearch, setCafeSearch] = useState('')
++  const [showMiniMap, setShowMiniMap] = useState(false)
++  const visibleCafes = useMemo(() => {
++    const query = cafeSearch.trim().toLocaleLowerCase()
++    return activeCafes.filter((cafe) => cafe.name.toLocaleLowerCase().includes(query))
++  }, [activeCafes, cafeSearch])
++  const miniMapNodes = useMemo(() => activeCafes
++    .filter((cafe) => Number.isFinite(Number(cafe.lat)) && Number.isFinite(Number(cafe.lng)))
++    .map((cafe) => ({
++      id: cafe.id,
++      cafe_id: cafe.id,
++      name: cafe.name,
++      lat: Number(cafe.lat),
++      lng: Number(cafe.lng),
++    })), [activeCafes])
++  const visibleIds = visibleCafes.map((cafe) => cafe.id)
++  const visibleSelected = visibleIds.filter((id) => selectedCafeIds.includes(id)).length
++
++  function selectVisible() {
++    replaceStops([...new Set([...selectedCafeIds, ...visibleIds])])
++  }
++
++  function clearVisible() {
++    const visible = new Set(visibleIds)
++    replaceStops(selectedCafeIds.filter((id) => !visible.has(id)))
++  }
++
++  function toggleMapCafe(cafeId) {
++    onToggleCafe(cafeId, !selectedCafeIds.includes(cafeId))
++  }
++
+   const message = suggestionPending
+     ? 'Looking up last delivery stops…'
+     : suggestion?.error
+@@ -83,9 +119,27 @@ export default function PlanningForm({
+             </div>
+           )}
+           <div className="stop-selection-actions">
+-            <span>{selectedCafeIds.length} selected</span>
++            <span className="selected-count-chip">{selectedCafeIds.length} selected</span>
+             <div className="stop-selection-buttons">
+-              <button className="secondary-button" type="button" disabled={busy || selectedCafeIds.length === activeCafes.length} onClick={() => replaceStops(activeCafes.map((cafe) => cafe.id))}>Select all</button>
++              <button className="secondary-button" type="button" disabled={busy || !dates.length}
++                onClick={onUseLatestDelivery}>Same as last delivery</button>
++              <button className="secondary-button" type="button"
++                disabled={busy || !savedPlanCafeIds.length} onClick={onUseSavedPlan}
++                title={savedPlanCafeIds.length ? 'Use the saved plan for this date' : 'Compare this date first to load any saved plan'}>
++                Same as saved plan
++              </button>
++              <button className="secondary-button" type="button"
++                disabled={busy || selectedCafeIds.length === activeCafes.length}
++                onClick={() => replaceStops(activeCafes.map((cafe) => cafe.id))}>All active</button>
++              {cafeSearch.trim() && (
++                <>
++                  <button className="secondary-button" type="button"
++                    disabled={busy || visibleSelected === visibleIds.length || !visibleIds.length}
++                    onClick={selectVisible}>Select visible</button>
++                  <button className="secondary-button" type="button"
++                    disabled={busy || visibleSelected === 0} onClick={clearVisible}>Clear visible</button>
++                </>
++              )}
+               <button
+                 className="secondary-button"
+                 type="button"
+@@ -96,15 +150,36 @@ export default function PlanningForm({
+               </button>
+             </div>
+           </div>
++          <label className="cafe-search">
++            <span>Search cafes</span>
++            <input type="search" value={cafeSearch} onChange={(event) => setCafeSearch(event.target.value)}
++              placeholder="Type a cafe name" disabled={busy} />
++          </label>
+           <div className="cafe-checklist">
+-            {activeCafes.map((cafe) => (
++            {visibleCafes.map((cafe) => (
+               <label className="cafe-choice" key={cafe.id}>
+                 <input type="checkbox" checked={selectedCafeIds.includes(cafe.id)} disabled={busy} onChange={(event) => onToggleCafe(cafe.id, event.target.checked)} />
+                 <span>{cafe.name}</span>
+               </label>
+             ))}
++            {!loadingData && cafeSearch.trim() && visibleCafes.length === 0 && <p className="helper-text">No active cafes match that search.</p>}
+             {!loadingData && activeCafes.length === 0 && <p className="helper-text">No active cafes are available. Check cafe status in Django admin.</p>}
+           </div>
++          <div className="mini-map-picker-control">
++            <button className="secondary-button" type="button" aria-expanded={showMiniMap}
++              aria-controls="mini-map-picker" disabled={busy || miniMapNodes.length === 0}
++              onClick={() => setShowMiniMap((open) => !open)}>
++              {showMiniMap ? 'Hide map picker' : 'Pick stops on map'}
++            </button>
++            {miniMapNodes.length === 0 && <span className="helper-text">Map picking needs cafe coordinates.</span>}
++          </div>
++          {showMiniMap && (
++            <div id="mini-map-picker" className="mini-map-picker">
++              <p className="helper-text">Click a marker to add or remove that cafe. Selected markers have a check.</p>
++              <RouteMap nodes={miniMapNodes} selectable selectedNodeIds={selectedCafeIds}
++                onToggleNode={toggleMapCafe} />
++            </div>
++          )}
+         </div>
+       )}
+ 
+diff --git a/frontend/src/components/ReplayComparison.jsx b/frontend/src/components/ReplayComparison.jsx
+index f0179f2..6d9c246 100644
+--- a/frontend/src/components/ReplayComparison.jsx
++++ b/frontend/src/components/ReplayComparison.jsx
+@@ -1,4 +1,4 @@
+-import { useMemo, useState } from 'react'
++import { useCallback, useId, useMemo, useState } from 'react'
+ import RouteMap from './RouteMap.jsx'
+ 
+ const VIEWS = [['mine', 'Mine'], ['optimized', 'Optimized'], ['both', 'Both']]
+@@ -39,28 +39,86 @@ function ReplayDifference({ mine, optimized }) {
+   )
+ }
+ 
+-export default function ReplayComparison({ nodes, savedRoute, manualRoute, optimizedRoute, manualDirty }) {
++export default function ReplayComparison({
++  nodes,
++  savedRoute,
++  manualRoute,
++  optimizedRoute,
++  manualDirty,
++  highlightedNodeId,
++  onHighlightNode,
++}) {
+   const [view, setView] = useState('both')
++  const [layout, setLayout] = useState('overlay')
++  const [playing, setPlaying] = useState(false)
++  const [speed, setSpeed] = useState(1)
++  const [resetToken, setResetToken] = useState(0)
++  const [animationComplete, setAnimationComplete] = useState(false)
++  const syncId = useId()
+   const mine = savedRoute ?? manualRoute
+   const mineOrder = mine?.order
+   const optimizedOrder = optimizedRoute?.order
+   const mineLabel = savedRoute ? 'Mine · Saved actual' : 'Mine · Entered order'
++  const mineLayer = useMemo(() => mineOrder?.length > 1
++    ? { id: 'mine', order: mineOrder, color: '#c4560d', dashed: true, label: mineLabel, distance: mine?.distance }
++    : null, [mineOrder, mineLabel, mine?.distance])
++  const optimizedLayer = useMemo(() => optimizedOrder?.length > 1
++    ? { id: 'optimized', order: optimizedOrder, color: '#167d68', label: 'Optimized · Held–Karp', distance: optimizedRoute?.distance }
++    : null, [optimizedOrder, optimizedRoute?.distance])
+ 
+   const routes = useMemo(() => {
+-    const mineLayer = mineOrder?.length > 1
+-      ? { id: 'mine', order: mineOrder, color: '#c4560d', dashed: true, label: mineLabel }
+-      : null
+-    const optimizedLayer = optimizedOrder?.length > 1
+-      ? { id: 'optimized', order: optimizedOrder, color: '#167d68', label: 'Optimized · Held–Karp' }
+-      : null
+     if (view === 'mine' && mineLayer) return [mineLayer]
+     if (view === 'optimized' && optimizedLayer) return [optimizedLayer]
+     return [mineLayer, optimizedLayer].filter(Boolean)
+-  }, [mineOrder, mineLabel, optimizedOrder, view])
+-
++  }, [mineLayer, optimizedLayer, view])
+   const isUnavailable = (id) => (id === 'mine' && !(mineOrder?.length > 1))
+     || (id === 'optimized' && !(optimizedOrder?.length > 1))
+   const currentView = isUnavailable(view) ? 'both' : view
++  const animation = useMemo(() => ({ playing, speed, resetToken }), [playing, speed, resetToken])
++  const stopAnimation = useCallback(() => {
++    setPlaying(false)
++    setAnimationComplete(true)
++  }, [])
++  const toggleAnimation = () => {
++    if (playing) {
++      setPlaying(false)
++      return
++    }
++    if (animationComplete) {
++      setResetToken((value) => value + 1)
++      setAnimationComplete(false)
++    }
++    setPlaying(true)
++  }
++  const resetAnimation = () => {
++    setPlaying(false)
++    setAnimationComplete(false)
++    setResetToken((value) => value + 1)
++  }
++  const stopRows = useMemo(() => {
++    const nodeById = new Map(nodes.map((node) => [node.id, node]))
++    const positionsFor = (route) => new Map((route?.order ?? []).slice(1, -1)
++      .map((nodeId, index) => [nodeById.get(nodeId)?.cafe_id, index + 1])
++      .filter(([cafeId]) => cafeId != null))
++    const minePositions = positionsFor(mine)
++    const optimalPositions = positionsFor(optimizedRoute)
++    return nodes.filter((node) => node.cafe_id != null).map((node) => {
++      const minePosition = minePositions.get(node.cafe_id) ?? null
++      const optimalPosition = optimalPositions.get(node.cafe_id) ?? null
++      return {
++        id: node.cafe_id,
++        name: node.name,
++        minePosition,
++        optimalPosition,
++        delta: minePosition != null && optimalPosition != null ? optimalPosition - minePosition : null,
++      }
++    }).sort((left, right) => (
++      (left.minePosition ?? Infinity) - (right.minePosition ?? Infinity)
++      || (left.optimalPosition ?? Infinity) - (right.optimalPosition ?? Infinity)
++      || left.name.localeCompare(right.name)
++    ))
++  }, [mine, nodes, optimizedRoute])
++  const sideBySideRoutes = [mineLayer, optimizedLayer]
+ 
+   return (
+     <section aria-labelledby="replay-map-title">
+@@ -69,13 +127,20 @@ export default function ReplayComparison({ nodes, savedRoute, manualRoute, optim
+           <p className="eyebrow">ROAD VIEW</p>
+           <h2 id="replay-map-title">Your route vs. Held–Karp</h2>
+         </div>
+-        <div className="mode-tabs replay-map-toggle" role="group" aria-label="Show routes on map">
+-          {VIEWS.map(([id, label]) => (
+-            <button key={id} type="button" className={currentView === id ? 'selected' : ''}
+-              aria-pressed={currentView === id}
+-              disabled={isUnavailable(id)}
+-              onClick={() => setView(id)}>{label}</button>
+-          ))}
++        <div className="replay-control-groups">
++          <div className="mode-tabs replay-map-toggle" role="group" aria-label="Show routes on map">
++            {VIEWS.map(([id, label]) => (
++              <button key={id} type="button" className={currentView === id ? 'selected' : ''}
++                aria-pressed={currentView === id} disabled={isUnavailable(id)}
++                onClick={() => { setView(id); setLayout('overlay') }}>{label}</button>
++            ))}
++          </div>
++          <div className="mode-tabs replay-layout-toggle" role="group" aria-label="Map layout">
++            <button type="button" className={layout === 'overlay' ? 'selected' : ''}
++              aria-pressed={layout === 'overlay'} onClick={() => setLayout('overlay')}>Overlay</button>
++            <button type="button" className={layout === 'side' ? 'selected' : ''}
++              aria-pressed={layout === 'side'} onClick={() => setLayout('side')}>Side-by-side</button>
++          </div>
+         </div>
+       </div>
+       <ReplayDifference mine={mine} optimized={optimizedRoute} />
+@@ -86,7 +151,60 @@ export default function ReplayComparison({ nodes, savedRoute, manualRoute, optim
+         {!savedRoute && manualDirty && ' Select “Update comparison for this order” to include your edits.'}
+         {routes.length === 2 && ' The stop numbers on the map follow Mine.'}
+       </p>
+-      <RouteMap nodes={nodes} routes={routes} />
++      <div className="replay-animation-controls" role="group" aria-label="Route replay controls">
++        <button type="button" className="secondary-button" disabled={sideBySideRoutes.every((route) => !route)}
++          onClick={toggleAnimation}>{playing ? 'Pause replay' : 'Play replay'}</button>
++        <button type="button" className="secondary-button" disabled={sideBySideRoutes.every((route) => !route)}
++          onClick={resetAnimation}>Reset</button>
++        <label>Speed
++          <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
++            <option value={0.5}>0.5×</option>
++            <option value={1}>1×</option>
++            <option value={2}>2×</option>
++            <option value={4}>4×</option>
++          </select>
++        </label>
++        <span className="helper-text">Both routes move at the same speed.</span>
++      </div>
++      {layout === 'side' ? (
++        <div className="replay-side-by-side">
++          {sideBySideRoutes.map((route, index) => (
++            <section key={route?.id ?? `missing-${index}`} aria-label={route?.label ?? 'Route unavailable'}>
++              <h3>{route?.label ?? (index === 0 ? 'Mine' : 'Optimized')}</h3>
++              {route
++                ? <RouteMap nodes={nodes} routes={[route]} highlightedNodeId={highlightedNodeId}
++                  onHighlightNode={onHighlightNode} syncId={syncId} animation={animation}
++                  onAnimationComplete={stopAnimation} />
++                : <p className="replay-map-unavailable">This route is not available for the selected date.</p>}
++            </section>
++          ))}
++        </div>
++      ) : (
++        <RouteMap nodes={nodes} routes={routes} highlightedNodeId={highlightedNodeId}
++          onHighlightNode={onHighlightNode} animation={animation} onAnimationComplete={stopAnimation} />
++      )}
++      <section className="stop-position-comparison" aria-labelledby="stop-position-title">
++        <div>
++          <h3 id="stop-position-title">Stop-by-stop order</h3>
++          <p className="helper-text">Δ = optimal position minus your position. Rows with |Δ| ≥ 2 are highlighted.</p>
++        </div>
++        <div className="comparison-table-wrap">
++          <table className="comparison-table">
++            <thead><tr><th scope="col">Stop</th><th scope="col">Your position</th><th scope="col">Optimal position</th><th scope="col">Δ</th></tr></thead>
++            <tbody>
++              {stopRows.map((row) => (
++                <tr key={row.id} className={Math.abs(row.delta ?? 0) >= 2 ? 'position-difference-large' : ''}>
++                  <th scope="row">{row.name}</th>
++                  <td>{row.minePosition ?? '—'}</td>
++                  <td>{row.optimalPosition ?? '—'}</td>
++                  <td>{row.delta == null ? '—' : `${row.delta > 0 ? '+' : ''}${row.delta}`}</td>
++                </tr>
++              ))}
++              {!stopRows.length && <tr><td colSpan="4">No stops are available to compare.</td></tr>}
++            </tbody>
++          </table>
++        </div>
++      </section>
+     </section>
+   )
+-}
++}
+\ No newline at end of file
+diff --git a/frontend/src/components/RouteMap.jsx b/frontend/src/components/RouteMap.jsx
+index ed229ca..88757c0 100644
+--- a/frontend/src/components/RouteMap.jsx
++++ b/frontend/src/components/RouteMap.jsx
+@@ -1,5 +1,5 @@
+-import { useEffect, useMemo, useRef } from 'react'
+-import { MapContainer, Marker, Pane, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
++import { useEffect, useMemo, useRef, useState } from 'react'
++import { MapContainer, Marker, Pane, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+ import L from 'leaflet'
+ import 'leaflet/dist/leaflet.css'
+ import useRoadRoutes, { roadRequestKey } from '../hooks/useRoadRoutes.js'
+@@ -7,6 +7,7 @@ import RouteDirectionArrows from './RouteDirectionArrows.jsx'
+ 
+ const EMPTY_ARRAY = Object.freeze([])
+ const DEPOT_COORDS = [27.7172, 85.324]
++const mapSyncGroups = new Map()
+ 
+ function FitMapToNodes({ nodes }) {
+   const map = useMap()
+@@ -20,6 +21,118 @@ function FitMapToNodes({ nodes }) {
+   return null
+ }
+ 
++function FocusMapNode({ nodes, nodeId }) {
++  const map = useMap()
++
++  useEffect(() => {
++    if (nodeId == null) return
++    const node = nodes.find((item) => item.id === nodeId)
++    if (!node) return
++    map.setView([node.lat, node.lng], Math.max(map.getZoom(), 14), { animate: true })
++  }, [map, nodeId, nodes])
++
++  return null
++}
++
++function MapSyncBridge({ syncId }) {
++  const map = useMap()
++
++  useEffect(() => {
++    if (!syncId) return undefined
++    let group = mapSyncGroups.get(syncId)
++    if (!group) {
++      group = { maps: new Set(), syncing: false }
++      mapSyncGroups.set(syncId, group)
++    }
++    group.maps.add(map)
++    return () => {
++      group.maps.delete(map)
++      if (group.maps.size === 0) mapSyncGroups.delete(syncId)
++    }
++  }, [map, syncId])
++
++  useMapEvents({
++    moveend() {
++      const group = syncId ? mapSyncGroups.get(syncId) : null
++      if (!group || group.syncing) return
++      group.syncing = true
++      const center = map.getCenter()
++      const zoom = map.getZoom()
++      for (const peer of group.maps) {
++        if (peer !== map) peer.setView(center, zoom, { animate: false })
++      }
++      group.syncing = false
++    },
++  })
++
++  return null
++}
++
++function pointAlongPath(path, cumulative, progress) {
++  if (!path.length) return null
++  if (path.length === 1 || progress <= 0) return path[0]
++  if (progress >= 1) return path.at(-1)
++  const target = cumulative.at(-1) * progress
++  const segment = cumulative.findIndex((distance) => distance >= target)
++  const index = Math.max(1, segment)
++  const segmentStart = cumulative[index - 1]
++  const segmentLength = cumulative[index] - segmentStart
++  const ratio = segmentLength ? (target - segmentStart) / segmentLength : 0
++  return [
++    path[index - 1][0] + (path[index][0] - path[index - 1][0]) * ratio,
++    path[index - 1][1] + (path[index][1] - path[index - 1][1]) * ratio,
++  ]
++}
++
++function AnimatedRouteMarker({ path, color, animation, onComplete }) {
++  const [position, setPosition] = useState(() => path[0] ?? DEPOT_COORDS)
++  const progressRef = useRef(0)
++  const lastResetRef = useRef(animation.resetToken)
++  const cumulative = useMemo(() => {
++    const distances = [0]
++    for (let index = 1; index < path.length; index += 1) {
++      distances.push(distances[index - 1] + L.latLng(path[index - 1]).distanceTo(path[index]))
++    }
++    return distances
++  }, [path])
++  const icon = useMemo(() => L.divIcon({
++    className: 'route-animated-marker-wrapper',
++    html: `<span class="route-animated-marker" style="background:${color}">▶</span>`,
++    iconSize: [28, 28],
++    iconAnchor: [14, 14],
++  }), [color])
++
++  useEffect(() => {
++    if (lastResetRef.current !== animation.resetToken) {
++      lastResetRef.current = animation.resetToken
++      progressRef.current = 0
++      setPosition(pointAlongPath(path, cumulative, 0) ?? DEPOT_COORDS)
++    }
++    if (!animation.playing || cumulative.length < 2) return undefined
++
++    const startProgress = progressRef.current
++    const startTime = performance.now()
++    const duration = 12000 / animation.speed
++    let frame = 0
++    let completed = false
++    const tick = (now) => {
++      const nextProgress = Math.min(1, startProgress + (now - startTime) / duration)
++      progressRef.current = nextProgress
++      setPosition(pointAlongPath(path, cumulative, nextProgress) ?? DEPOT_COORDS)
++      if (nextProgress < 1) {
++        frame = requestAnimationFrame(tick)
++      } else if (!completed) {
++        completed = true
++        onComplete()
++      }
++    }
++    frame = requestAnimationFrame(tick)
++    return () => cancelAnimationFrame(frame)
++  }, [animation.playing, animation.resetToken, animation.speed, cumulative, onComplete, path])
++
++  return <Marker position={position} icon={icon} interactive={false} />
++}
++
+ function getRouteRequest(order, nodeById) {
+   if (order.length < 2) return { key: '', error: '' }
+   const ordered = order.map((id) => nodeById.get(id))
+@@ -55,20 +168,37 @@ function paintLegs({ path, legs }) {
+ 
+ // routes: [{ id, order, color, dashed?, label }]. The first route numbers the markers;
+ // dashed routes draw over solid ones so both can be seen where they share a road.
+-export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY }) {
++export default function RouteMap({
++  nodes = EMPTY_ARRAY,
++  routes = EMPTY_ARRAY,
++  highlightedNodeId = null,
++  onHighlightNode = () => {},
++  selectable = false,
++  selectedNodeIds = EMPTY_ARRAY,
++  onToggleNode = () => {},
++  syncId = null,
++  animation = null,
++  onAnimationComplete = () => {},
++}) {
+   const cacheRef = useRef(new Map())
+   const safeNodes = useMemo(() => Array.isArray(nodes)
+     ? nodes.filter((node) => node && Number.isFinite(node.lat) && Number.isFinite(node.lng))
+     : EMPTY_ARRAY, [nodes])
+   const nodeById = useMemo(() => new Map(safeNodes.map((node) => [node.id, node])), [safeNodes])
++  const selectedNodeSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds])
+   const requests = useMemo(() => routes.map((route) => getRouteRequest(route.order, nodeById)), [routes, nodeById])
+   const results = useRoadRoutes(cacheRef, requests.map(({ key }) => key))
+   const layers = routes.flatMap((route, index) => {
+     const road = results[index].roadRoute
+-    if (road?.path.length > 1) return [{ ...route, path: road.path, legs: paintLegs(road), fallback: false }]
++    if (road?.path.length > 1) {
++      const roadDistanceKm = road.legs.every((leg) => Number.isFinite(leg.distance))
++        ? road.legs.reduce((total, leg) => total + leg.distance, 0) / 1000
++        : null
++      return [{ ...route, path: road.path, legs: paintLegs(road), roadDistanceKm, fallback: false }]
++    }
+     if (results[index].loading && !requests[index].error) return []
+     const fallback = straightLineFallback(route.order, nodeById)
+-    return fallback ? [{ ...route, ...fallback }] : []
++    return fallback ? [{ ...route, ...fallback, roadDistanceKm: null }] : []
+   })
+   const primaryOrder = routes[0]?.order ?? EMPTY_ARRAY
+ 
+@@ -80,17 +210,19 @@ export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY })
+     return safeNodes.map((node) => {
+       const isDepot = node.id === 0
+       const number = numbers.get(node.id)
++      const isSelected = selectedNodeSet.has(node.id)
++      const isHighlighted = selectable ? isSelected : node.id === highlightedNodeId
+       return {
+-        node, isDepot, number,
++        node, isDepot, number, isHighlighted, isSelected,
+         icon: L.divIcon({
+           className: 'route-marker-wrapper',
+-          html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''}">${isDepot ? 'S/F' : number ?? '•'}</span>`,
+-          iconSize: isDepot ? [42, 42] : [34, 34],
+-          iconAnchor: isDepot ? [21, 21] : [17, 17],
++          html: `<span class="route-marker ${isDepot ? 'route-marker-depot' : ''} ${selectable ? 'route-marker-selectable' : ''} ${isHighlighted ? 'route-marker-highlighted' : ''}">${selectable ? (isSelected ? '✓' : '+') : isDepot ? 'S/F' : number ?? '•'}</span>`,
++          iconSize: isDepot && !selectable ? [42, 42] : [34, 34],
++          iconAnchor: isDepot && !selectable ? [21, 21] : [17, 17],
+         }),
+       }
+     })
+-  }, [safeNodes, primaryOrder])
++  }, [safeNodes, primaryOrder, highlightedNodeId, selectable, selectedNodeSet])
+ 
+   const loading = results.some((result) => result.loading)
+   const fallbackIds = new Set(layers.filter((route) => route.fallback).map((route) => route.id))
+@@ -108,16 +240,28 @@ export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY })
+         {hasFallback && <div className="map-fallback">Road directions are unavailable; showing straight-line connectors. Distance calculations remain GPS estimates.</div>}
+         {errors.map(({ id, text }) => <div key={id} className="map-error">{text}</div>)}
+         {!loading && !hasFallback && !errors.length && layers.length > 0 && (
+-          <span>Road geometry from OSRM. Each route darkens from start to finish.</span>
++          <span>
++            {layers.map((route) => {
++              const roadText = Number.isFinite(route.roadDistanceKm)
++                ? `${route.roadDistanceKm.toFixed(2)} km road`
++                : 'road distance unavailable'
++              const gpsText = Number.isFinite(route.distance)
++                ? `${Number(route.distance).toFixed(2)} km straight-line est.`
++                : 'straight-line estimate unavailable'
++              return `${route.label}: ${roadText} · ${gpsText}`
++            }).join('  |  ')}
++          </span>
+         )}
+       </div>
+       <div className="route-map-frame">
+         {/* Skip the Leaflet zoom-transition callback if planning/replay unmounts the map. */}
+         <MapContainer center={DEPOT_COORDS} zoom={12} zoomAnimation={false} className="route-map">
+           <FitMapToNodes nodes={safeNodes} />
++          <FocusMapNode nodes={safeNodes} nodeId={highlightedNodeId} />
++          <MapSyncBridge syncId={syncId} />
+           <TileLayer
+-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
++            url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
++            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+           />
+           <Pane name="route-casings" style={{ zIndex: 410 }}>
+             {layers.map(({ id, path, dashed }) => (
+@@ -126,18 +270,22 @@ export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY })
+             ))}
+           </Pane>
+           <Pane name="route-solid" style={{ zIndex: 420 }}>
+-            {layers.filter((route) => !route.dashed).map(({ id, color, legs }) => (
+-              legs.map(({ path }, index) => (
+-                <Polyline key={`${id}:${index}`} positions={path} interactive={false}
+-                  pathOptions={{ color: legColor(color, index, legs.length), weight: 5, opacity: 1 }} />
++            {layers.filter((route) => !route.dashed).map(({ id, color, legs, order }) => (
++              legs.map(({ path, distance }, index) => (
++                <Polyline key={`${id}:${index}`} positions={path}
++                  pathOptions={{ color: legColor(color, index, legs.length), weight: 5, opacity: 1 }}>
++                  <Tooltip sticky>{getLegTooltip(order, index, distance)}</Tooltip>
++                </Polyline>
+               ))
+             ))}
+           </Pane>
+           <Pane name="route-dashed" style={{ zIndex: 430 }}>
+-            {layers.filter((route) => route.dashed).map(({ id, color, legs }) => (
+-              legs.map(({ path }, index) => (
+-                <Polyline key={`${id}:${index}`} positions={path} interactive={false}
+-                  pathOptions={{ color: legColor(color, index, legs.length), weight: 5, opacity: 1, dashArray: '12 10' }} />
++            {layers.filter((route) => route.dashed).map(({ id, color, legs, order }) => (
++              legs.map(({ path, distance }, index) => (
++                <Polyline key={`${id}:${index}`} positions={path}
++                  pathOptions={{ color: legColor(color, index, legs.length), weight: 5, opacity: 1, dashArray: '12 10' }}>
++                  <Tooltip sticky>{getLegTooltip(order, index, distance)}</Tooltip>
++                </Polyline>
+               ))
+             ))}
+           </Pane>
+@@ -146,13 +294,20 @@ export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY })
+               <RouteDirectionArrows key={id} path={path} dashed={dashed} />
+             ))}
+           </Pane>
+-          {markers.map(({ node, isDepot, number, icon }) => (
+-            <Marker key={node.id} position={[node.lat, node.lng]} icon={icon}>
++          {markers.map(({ node, isDepot, number, icon, isSelected }) => (
++            <Marker key={node.id} position={[node.lat, node.lng]} icon={icon}
++              eventHandlers={{ click: () => selectable ? onToggleNode(node.id) : onHighlightNode(node.id) }}>
+               <Popup>
+-                <strong>{isDepot ? 'START / RETURN · Dairy Depot' : `Stop ${number ?? '—'} · ${node.name}`}</strong>
++                <strong>{selectable
++                  ? `${isSelected ? 'Remove' : 'Add'} ${node.name}`
++                  : isDepot ? 'START / RETURN · Dairy Depot' : `Stop ${number ?? '—'} · ${node.name}`}</strong>
+               </Popup>
+             </Marker>
+           ))}
++          {animation?.playing !== undefined && layers.map((route) => (
++            <AnimatedRouteMarker key={`animation:${route.id}`} path={route.path} color={route.color}
++              animation={animation} onComplete={onAnimationComplete} />
++          ))}
+         </MapContainer>
+         {layers.length > 0 && (
+           <ul className="route-map-legend" aria-label="Drawn routes">
+@@ -168,3 +323,12 @@ export default function RouteMap({ nodes = EMPTY_ARRAY, routes = EMPTY_ARRAY })
+     </section>
+   )
+ }
++
++function getLegTooltip(order, index, distance) {
++  const stopLabel = (routeIndex) => {
++    if (routeIndex === 0 || routeIndex === order.length - 1) return 'Dairy Depot'
++    return `Stop ${routeIndex}`
++  }
++  const roadText = Number.isFinite(distance) ? ` · ${(distance / 1000).toFixed(1)} km road` : ''
++  return `${stopLabel(index)} → ${stopLabel(index + 1)}${roadText}`
++}
+diff --git a/frontend/src/components/RouteStepper.jsx b/frontend/src/components/RouteStepper.jsx
+index 1a918fa..fc58263 100644
+--- a/frontend/src/components/RouteStepper.jsx
++++ b/frontend/src/components/RouteStepper.jsx
+@@ -1,12 +1,32 @@
+-export default function RouteStepper({ cafeIds, cafeById, nodes }) {
++export default function RouteStepper({
++  cafeIds,
++  cafeById,
++  nodes,
++  highlightedNodeId = null,
++  onSelectNode = () => {},
++}) {
+   const nodeByCafeId = new Map(nodes.filter((node) => node.cafe_id != null).map((node) => [node.cafe_id, node]))
+   return (
+     <ol className="route-stepper" aria-label="Route sequence">
+-      <li className="depot-step"><span>S</span><strong>Start · Dairy</strong></li>
++      <li className="depot-step">
++        <button type="button" aria-pressed={highlightedNodeId === 0} onClick={() => onSelectNode(0)}>
++          <span>S</span><strong>Start · Dairy</strong>
++        </button>
++      </li>
+       {cafeIds.map((cafeId, index) => (
+-        <li key={cafeId}><span>{index + 1}</span><strong>{cafeById.get(cafeId)?.name || nodeByCafeId.get(cafeId)?.name || `Cafe ${cafeId}`}</strong></li>
++        <li key={cafeId}>
++          <button type="button" aria-pressed={highlightedNodeId === nodeByCafeId.get(cafeId)?.id}
++            onClick={() => onSelectNode(nodeByCafeId.get(cafeId)?.id)}>
++            <span>{index + 1}</span>
++            <strong>{cafeById.get(cafeId)?.name || nodeByCafeId.get(cafeId)?.name || `Cafe ${cafeId}`}</strong>
++          </button>
++        </li>
+       ))}
+-      <li className="depot-step"><span>↩</span><strong>Return · Dairy</strong></li>
++      <li className="depot-step">
++        <button type="button" aria-pressed={highlightedNodeId === 0} onClick={() => onSelectNode(0)}>
++          <span>↩</span><strong>Return · Dairy</strong>
++        </button>
++      </li>
+     </ol>
+   )
+ }
